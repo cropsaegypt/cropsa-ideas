@@ -8,6 +8,34 @@
   if (tab !== 'summary' && !D.cards[tab]) tab = 'fb';
   var filter = 'all';
   var showDup = false;
+  var catFilter = '';
+  var placeFilter = '';
+  var LKEY = 'cropsa-ideas-locks-v1';
+  var locks = loadLocks();
+  function loadLocks() {
+    try { return JSON.parse(localStorage.getItem(LKEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function saveLocks() {
+    try { localStorage.setItem(LKEY, JSON.stringify(locks)); } catch (e) {}
+  }
+  function ideaCount(n) {
+    if (n === 1) return 'فكرة واحدة';
+    if (n === 2) return 'فكرتين';
+    if (n <= 10) return n + ' أفكار';
+    return n + ' فكرة';
+  }
+  function lockKey(c) { return tab + '|' + (c.month || '') + '|' + (c.week || ''); }
+  function passes(c, st) {
+    if (c.dupOf && !showDup) return false;
+    if (filter === 'picked' && !st.done) return false;
+    if (filter === 'todo' && st.done) return false;
+    if (catFilter && (c.category || 'غير مصنّف') !== catFilter) return false;
+    if (placeFilter === 'out' && !(c.place && c.place !== 'office')) return false;
+    if (placeFilter === 'office' && (c.place && c.place !== 'office')) return false;
+    if (placeFilter === 'char' && !(c.chars && c.chars.length)) return false;
+    if (placeFilter === 'nochar' && (c.chars && c.chars.length)) return false;
+    return true;
+  }
 
   function load() {
     try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; }
@@ -62,6 +90,7 @@
     document.querySelectorAll('#tabs a').forEach(function (a) {
       a.classList.toggle('on', a.getAttribute('data-tab') === tab);
     });
+    fillFilters();
     if (tab === 'summary') { renderSummary(); return; }
     var cards = D.cards[tab];
     var picked = cards.filter(function (c) { return get(c.id).done; }).length;
@@ -73,9 +102,7 @@
     var month = null, week = null;
     cards.forEach(function (c) {
       var st = get(c.id);
-      if (c.dupOf && !showDup) return;
-      if (filter === 'picked' && !st.done) return;
-      if (filter === 'todo' && st.done) return;
+      if (!passes(c, st)) return;
       if (c.month !== month) {
         month = c.month; week = null;
         html += '<h2 class="month">' + esc(month) + '</h2>';
@@ -83,7 +110,12 @@
       }
       if (c.week !== week) {
         week = c.week;
-        html += '<h3 class="week">أسبوع ' + esc(week) + '<span class="cnt" data-cnt="week" data-w="' + esc(month + '|' + week) + '"></span></h3>';
+        var lk = locks[tab + '|' + (month || '') + '|' + (week || '')];
+        html += '<h3 class="week' + (lk ? ' locked' : '') + '">أسبوع ' + esc(week) + '<span class="cnt" data-cnt="week" data-w="' + esc(month + '|' + week) + '"></span>' +
+          (lk
+            ? '<span class="lockpill">مقفول — ' + ideaCount(lk.items.length) + '</span><button type="button" class="unlockbtn" data-lk="' + esc(tab + '|' + (month || '') + '|' + (week || '')) + '">فتح</button>'
+            : '<button type="button" class="lockbtn" data-lk="' + esc(tab + '|' + (month || '') + '|' + (week || '')) + '">اقفل الأسبوع</button>') +
+          '</h3>';
         if (c.weekGoal) html += '<p class="goal"><b>هدف الأسبوع في الخطة:</b> ' + esc(c.weekGoal) + '</p>';
       }
       html += cardHtml(c, st);
@@ -92,6 +124,25 @@
     wire();
   }
 
+  function fillFilters() {
+    var sel = document.getElementById('f-cat');
+    if (!sel) return;
+    var cats = {}, order = [];
+    var src = tab === 'summary' ? [].concat(D.cards.fb, D.cards.li, D.cards.ig) : (D.cards[tab] || []);
+    src.forEach(function (c) {
+      var k = c.category || 'غير مصنّف';
+      if (!cats[k]) { cats[k] = 0; order.push(k); }
+      cats[k]++;
+    });
+    var sig = order.join('|');
+    if (sel.getAttribute('data-sig') !== sig) {
+      sel.innerHTML = '<option value="">كل التصنيفات</option>' + order.map(function (k) {
+        return '<option value="' + esc(k) + '">' + esc(k) + ' (' + cats[k] + ')</option>';
+      }).join('');
+      sel.setAttribute('data-sig', sig);
+    }
+    sel.value = catFilter;
+  }
   function countsFor(plat) {
     var cards = D.cards[plat] || [], w = {}, m = {}, tot = { all: cards.length, done: 0, shoot: 0 };
     cards.forEach(function (c) {
@@ -307,6 +358,28 @@
         if (k === 'form' || k === 'laterMonth') render();
       });
     });
+    document.querySelectorAll('.lockbtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var key = b.getAttribute('data-lk');
+        var parts = key.split('|');
+        var cards = (D.cards[tab] || []).filter(function (c) { return (c.month || '') === parts[1] && (c.week || '') === parts[2]; });
+        var picked = cards.filter(function (c) { return get(c.id).done; });
+        if (!picked.length) { toast('مفيش أفكار مختارة في الأسبوع ده — علّم على اللي عايزه الأول.'); return; }
+        locks[key] = { at: new Date().toISOString(), items: picked.map(function (c) { return { id: c.id, num: c.num, title: c.title }; }) };
+        saveLocks();
+        render();
+        toast('اتقفل الأسبوع: ' + picked.length + ' فكرة في الكليب بورد.');
+      });
+    });
+    document.querySelectorAll('.unlockbtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var key = b.getAttribute('data-lk');
+        delete locks[key];
+        saveLocks();
+        render();
+        toast('اتفتح الأسبوع تاني.');
+      });
+    });
     document.querySelectorAll('.addchars').forEach(function (b) {
       b.addEventListener('click', function () {
         var box = b.parentNode.querySelector('.chips');
@@ -387,11 +460,12 @@
 
   function selection() {
     var cards = tab === 'summary' ? [].concat(D.cards.fb, D.cards.li, D.cards.ig) : D.cards[tab];
-    return cards.filter(function (c) { return get(c.id).done; }).map(function (c) {
+    return cards.filter(function (c) { return passes(c, get(c.id)) && get(c.id).done; }).map(function (c) {
       var st = get(c.id);
       var when = st.time === 'same' ? 'نفس الأسبوع' : (st.time === 'later' ? ('بعدين — ' + (st.laterMonth || '؟') + ' — ' + (st.laterWeek || '؟')) : '');
       return {
         num: c.num, title: c.title, month: c.month, week: c.week, date: c.date,
+        stars: c.stars || 0, idea: c.idea || '', exec: c.exec || '', hook: c.hook || '',
         type: st.type || c.types.join(' / '),
         category: c.category || '',
         timing: when,
@@ -415,27 +489,67 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
-  var PRINT_CSS = 'body{font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;background:#fff;padding:16px;color:#251f21;line-height:1.7}' +
-    'h1{font-size:18px;margin:0 0 4px}.card{border:1px solid #e0dbd7;border-radius:10px;padding:10px;margin:0 0 8px;break-inside:avoid}' +
-    '.ttl{margin:0;font-size:14px;font-weight:600}.meta{font-size:11px;color:#777;margin:4px 0 6px}' +
-    '.desc{margin:0;font-size:13px;white-space:pre-wrap}@media print{.card{page-break-inside:avoid}}';
+  var PRINT_CSS = 'body{font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;background:#fff;color:#251f21;line-height:1.65;margin:0}' +
+    '.pg{padding:14mm 12mm;page-break-after:always}' +
+    '.pg:last-child{page-break-after:auto}' +
+    '.wk{border-bottom:2px solid #2f4a3f;padding-bottom:6px;margin:0 0 10px}' +
+    '.wk b{font-size:15px}.wk span{font-size:11px;color:#666;margin-inline-start:8px}' +
+    '.no{font-size:11px;color:#2f4a3f;font-weight:700;margin:0 0 2px}' +
+    'h2{font-size:17px;margin:0 0 6px;line-height:1.45}' +
+    '.tags{font-size:11px;color:#444;margin:0 0 8px;background:#f6f4f2;border-radius:6px;padding:6px 8px}' +
+    '.tags span{margin-inline-end:10px;white-space:nowrap}' +
+    '.st{color:#a3202a;font-size:13px;letter-spacing:1px}' +
+    '.lbl{font-size:11.5px;font-weight:700;color:#2f4a3f;margin:9px 0 2px}' +
+    '.tx{font-size:12.5px;white-space:pre-wrap;margin:0}' +
+    '.ov{border:1px solid #cfe3d8;background:#f5faf7;border-radius:8px;padding:8px 10px;margin-top:2px}' +
+    '.ref{font-size:10.5px;color:#666;word-break:break-all;margin:0}' +
+    '@media print{.pg{padding:12mm 10mm}@page{size:A4;margin:0}}';
+
+  function starTxt(n) {
+    n = Math.max(0, Math.min(5, n || 0));
+    return '★'.repeat(n) + '☆'.repeat(5 - n);
+  }
 
   function exportPdf() {
     var sel = selection();
-    if (!sel.length) { alert('اختار فكرة واحدة على الأقل الأول (علّم على «أعمله»).'); return; }
+    if (!sel.length) { alert('مفيش أفكار مختارة في الفلتر الحالي. علّم على «أعمله» الأول أو غيّر الفلتر.'); return; }
     var w = window.open('', '_blank');
     if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة وحاول تاني.'); return; }
-    var rows = sel.map(function (s) {
-      return '<article class="card"><div class="card-head"><p class="ttl">' + s.num + '. ' + esc(s.title) + '</p></div>' +
-        '<div class="meta">' + esc([s.month, s.week, s.type, s.form, s.series, s.timing, (s.chars || []).join('، '), s.place].filter(Boolean).join(' · ')) + '</div>' +
-        (s.note ? '<p class="desc"><b>ملاحظة:</b> ' + esc(s.note) + '</p>' : '') + '</article>';
-    }).join('');
     var label = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام', summary: 'كل المنصات' }[tab];
-    w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>أفكار ' + label + ' المختارة</title>' +
-      '<style>' + PRINT_CSS + '</style></head><body>' +
-      '<h1>أفكار ' + label + ' المختارة — ' + sel.length + ' فكرة</h1>' +
-      '<p style="color:#666;font-size:12px">تاريخ التصدير: ' + new Date().toLocaleDateString('ar-EG') + '</p>' + rows +
-      '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
+    var groups = [], gmap = {};
+    sel.forEach(function (s) {
+      var k = (s.month || '') + '|' + (s.week || '');
+      if (!gmap[k]) { gmap[k] = { month: s.month, week: s.week, items: [] }; groups.push(gmap[k]); }
+      gmap[k].items.push(s);
+    });
+    var pages = '', total = 0;
+    groups.forEach(function (g) {
+      g.items.forEach(function (s, i) {
+        total++;
+        pages += '<div class="pg">' +
+          (i === 0 ? '<div class="wk"><b>أسبوع ' + esc(g.week || 'من غير ميعاد') + '</b><span>' + esc(g.month || '') + ' — ' + g.items.length + ' فكرة</span></div>' : '') +
+          '<p class="no">بوست ' + (i + 1) + ' جوه الأسبوع · فكرة رقم ' + s.num + ' في المنصة</p>' +
+          '<h2>' + esc(s.title) + '</h2>' +
+          '<div class="tags">' +
+            '<span><b>التصنيف:</b> ' + esc(s.category || 'غير مصنّف') + '</span>' +
+            '<span><b>الشكل:</b> ' + esc(s.form || '—') + (s.series ? ' (' + esc(s.series) + ')' : '') + '</span>' +
+            '<span><b>التوقيت:</b> ' + esc(s.timing || '—') + '</span>' +
+            '<span><b>المكان:</b> ' + esc(s.place) + '</span>' +
+            '<span><b>الشخصيات:</b> ' + ((s.chars && s.chars.length) ? esc(s.chars.join('، ')) : 'بدون شخصية') + '</span>' +
+            '<span><b>التقييم:</b> <span class="st">' + starTxt(s.stars) + '</span></span>' +
+          '</div>' +
+          (s.idea ? '<div class="lbl">الفكرة</div><p class="tx">' + esc(s.idea) + '</p>' : '') +
+          (s.exec ? '<div class="lbl">التنفيذ</div><p class="tx">' + esc(s.exec) + '</p>' : '') +
+          (s.hook ? '<div class="lbl">الهوك/النص من الخطة</div><p class="tx">' + esc(s.hook) + '</p>' : '') +
+          (s.note ? '<div class="lbl">ملاحظة من الخطة</div><p class="tx">' + esc(s.note) + '</p>' : '') +
+          (s.ourVersion ? '<div class="lbl">نسخة كروبسا — جاهزة للتنفيذ</div><div class="ov"><p class="tx">' + esc(s.ourVersion) + '</p></div>' : '') +
+          (s.ref ? '<div class="lbl">المرجع اللي جبنا منه</div><p class="ref">' + esc(s.ref) + '</p>' : '') +
+          '</div>';
+      });
+    });
+    w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>خطة ' + label + ' — ' + total + ' فكرة</title>' +
+      '<style>' + PRINT_CSS + '</style></head><body>' + pages +
+      '<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>');
     w.document.close();
   }
 
@@ -454,6 +568,10 @@
     document.querySelectorAll('#filter button').forEach(function (x) { x.classList.toggle('on', x === b); });
     render();
   });
+  var fc = document.getElementById('f-cat');
+  if (fc) fc.addEventListener('change', function () { catFilter = fc.value; render(); });
+  var fp = document.getElementById('f-place');
+  if (fp) fp.addEventListener('change', function () { placeFilter = fp.value; render(); });
   var db = document.querySelector('#filter button[data-d]');
   if (db) db.addEventListener('click', function () {
     showDup = !showDup;

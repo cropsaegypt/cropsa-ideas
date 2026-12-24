@@ -26,6 +26,16 @@
       <button type="button" data-f="todo">الباقي</button>
       <button type="button" data-d="1" class="dupbtn">اعرض المكرر</button>
     </div>
+    <div class="filters">
+      <select id="f-cat" aria-label="فلتر التصنيف"><option value="">كل التصنيفات</option></select>
+      <select id="f-place" aria-label="فلتر المكان">
+        <option value="">كل الأماكن والشخصيات</option>
+        <option value="office">مكتب / مخزن</option>
+        <option value="out">تصوير بره</option>
+        <option value="char">بشخصية</option>
+        <option value="nochar">بدون شخصية</option>
+      </select>
+    </div>
     <div class="acts">
       <button type="button" id="export-pdf" class="primary">تصدير PDF</button>
       <button type="button" id="export-json">تصدير البيانات</button>
