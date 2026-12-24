@@ -233,6 +233,7 @@
         '<input class="chk" type="checkbox" data-id="' + esc(c.id) + '"' + (st.done ? ' checked' : '') + ' aria-label="أعمله">' +
         '<p class="ttl">' + esc(c.title) + '</p>' +
         (c.isNew ? '<span class="bnew">جديدة</span>' : '') +
+        (c.needProduct ? '<span class="bprod" title="المنتج محتاج تأكيد من كتالوج كروبسا">منتج افتراضي</span>' : '') +
         (c.place && c.place !== 'office' ? '<span class="bshoot">تصوير بره</span>' : '') +
         '<span class="num">' + c.num + '</span>' +
       '</div>' +
@@ -240,6 +241,7 @@
       '<div class="meta">' + meta + '</div>' +
       (c.dupOf ? '<p class="dupnote">مكرر — شوف رقم <a href="#c-' + c.dupOf + '">' + c.dupOf + '</a></p>' : '') +
       '<p class="ref"><b>المصدر/المرجع:</b> ' + esc(c.ref || 'الخطة') + '</p>' +
+      (c.needProduct ? '<p class="prodnote">المنتج المذكور في الفكرة محتاج تأكيد من كتالوج كروبسا قبل التنفيذ.</p>' : '') +
       (placeLabel(c) ? '<p class="place"><b>مكان التصوير:</b> ' + esc(placeLabel(c)) + (c.officeAlt ? ' — البديل: ' + esc(c.officeAlt) : '') + '</p>' : '') +
       plan +
       '<div class="ctrl">' +
