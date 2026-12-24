@@ -29,6 +29,23 @@
     n = Math.max(0, Math.min(5, n || 0));
     return '★'.repeat(n) + '☆'.repeat(5 - n);
   }
+  var SKEY = 'cropsa-ideas-series-v1';
+  var custom = loadSeries();
+  function loadSeries() {
+    try { return JSON.parse(localStorage.getItem(SKEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function saveSeries() {
+    try { localStorage.setItem(SKEY, JSON.stringify(custom)); } catch (e) {}
+  }
+  function clean(s) { return String(s == null ? '' : s).replace(/[»«"'’‘]/g, '').trim(); }
+  function seriesList() {
+    var out = [];
+    (D.series[tab] || []).concat(custom[tab] || []).forEach(function (x) {
+      var v = clean(x);
+      if (v && out.indexOf(v) < 0) out.push(v);
+    });
+    return out;
+  }
   function cardChars(c, st) {
     return (st.chars === null || st.chars === undefined) ? (c.chars || []).slice() : st.chars;
   }
@@ -148,9 +165,6 @@
     var forms = D.forms.map(function (f) {
       return '<option value="' + esc(f) + '"' + (st.form === f ? ' selected' : '') + '>' + esc(f) + '</option>';
     }).join('');
-    var ser = D.series[tab].map(function (s) {
-      return '<option value="' + esc(s) + '"' + (st.series === s ? ' selected' : '') + '>' + esc(s) + '</option>';
-    }).join('');
     var meta = [c.date, c.fmt, c.source, c.code].filter(Boolean).map(esc).join(' · ');
 
     var plan = '';
@@ -162,12 +176,26 @@
     if (!plan) plan = '<p class="desc muted">الخطة ملهاش شرح أطول للفكرة دي.</p>';
     else if (c.thin) plan += '<p class="desc muted">الخطة ملهاش شرح أطول للفكرة دي.</p>';
 
+    var seriesBlock = '';
+    if (st.form === 'سلسلة') {
+      var list = seriesList();
+      if (st.series && list.indexOf(st.series) < 0) list = list.concat([st.series]);
+      seriesBlock = '<div class="field series"><label>اسم السلسلة — سلاسل الخطة</label><div class="chips">' +
+        list.map(function (x) {
+          return '<button type="button" class="cchip schip' + (st.series === x ? ' on' : '') + '" data-id="' + esc(c.id) + '" data-s="' + esc(x) + '">' + esc(x) + '</button>';
+        }).join('') +
+        '<button type="button" class="cchip newbtn" data-id="' + esc(c.id) + '">+ سلسلة جديدة</button>' +
+        '</div><div class="newser" data-id="' + esc(c.id) + '">' +
+        '<input type="text" class="serinput" placeholder="اكتب اسم السلسلة الجديدة" aria-label="اسم السلسلة الجديدة">' +
+        '<button type="button" class="addser" data-id="' + esc(c.id) + '">ضيفها للقايمة</button></div></div>';
+    }
+
     var charBlock = '';
     if (tab === 'fb') {
       var chosen = cardChars(c, st);
       charBlock = '<div class="field chars"><label>الشخصيات (اختيار متعدد)</label><div class="chips">' +
         (D.chars.fb || []).map(function (x) {
-          return '<button type="button" class="cchip' + (chosen.indexOf(x) > -1 ? ' on' : '') + '" data-id="' + esc(c.id) + '" data-c="' + esc(x) + '">' + esc(x) + '</button>';
+          return '<button type="button" class="cchip cchipchar' + (chosen.indexOf(x) > -1 ? ' on' : '') + '" data-id="' + esc(c.id) + '" data-c="' + esc(x) + '">' + esc(x) + '</button>';
         }).join('') + '</div></div>';
     }
 
@@ -203,7 +231,7 @@
           '<button type="button" data-t="later" class="' + (st.time === 'later' ? 'on' : '') + '">بعدين</button>' +
         '</div></div>' +
         '<div class="field"><label>الشكل</label><select data-id="' + esc(c.id) + '" data-k="form"><option value="">—</option>' + forms + '</select></div>' +
-        (st.form === 'سلسلة' ? '<div class="field series"><label>اسم السلسلة</label><select data-id="' + esc(c.id) + '" data-k="series"><option value="">—</option>' + ser + '</select></div>' : '') +
+        seriesBlock +
         laterBlock +
         charBlock +
         '<div class="field note"><label>ملاحظتك</label><textarea data-id="' + esc(c.id) + '" data-k="note" rows="2" placeholder="اكتب ملاحظتك هنا">' + esc(st.note) + '</textarea></div>' +
@@ -238,7 +266,7 @@
         if (k === 'form' || k === 'laterMonth') render();
       });
     });
-    document.querySelectorAll('.cchip').forEach(function (b) {
+    document.querySelectorAll('.cchipchar').forEach(function (b) {
       b.addEventListener('click', function () {
         var id = b.getAttribute('data-id'), name = b.getAttribute('data-c');
         var st = get(id);
@@ -249,6 +277,47 @@
         st.chars = cur;
         save();
         b.classList.toggle('on', cur.indexOf(name) > -1);
+      });
+    });
+    document.querySelectorAll('.schip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-id'), val = b.getAttribute('data-s');
+        var st = get(id);
+        st.series = (st.series === val) ? '' : val;
+        save();
+        b.parentNode.querySelectorAll('.schip').forEach(function (x) {
+          x.classList.toggle('on', x === b && st.series === val);
+        });
+      });
+    });
+    document.querySelectorAll('.newbtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var w = b.closest('.field').querySelector('.newser');
+        w.classList.toggle('open');
+        if (w.classList.contains('open')) { var i = w.querySelector('input'); if (i) i.focus(); }
+      });
+    });
+    document.querySelectorAll('.addser').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-id');
+        var inp = b.parentNode.querySelector('input');
+        var name = clean(inp.value);
+        if (!name) { inp.focus(); return; }
+        var mine = custom[tab] || (custom[tab] = []);
+        if (mine.map(clean).indexOf(name) < 0) { mine.push(name); saveSeries(); }
+        var st = get(id);
+        st.series = name;
+        save();
+        render();
+      });
+    });
+    document.querySelectorAll('.serinput').forEach(function (inp) {
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          var b = inp.parentNode.querySelector('.addser');
+          if (b) b.click();
+        }
       });
     });
     document.querySelectorAll('.time button').forEach(function (b) {
