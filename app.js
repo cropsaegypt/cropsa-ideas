@@ -7,6 +7,7 @@
   var PLAT = ['fb', 'li', 'ig'];
   if (tab !== 'summary' && !D.cards[tab]) tab = 'fb';
   var filter = 'all';
+  var showDup = false;
 
   function load() {
     try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; }
@@ -61,12 +62,15 @@
     if (tab === 'summary') { renderSummary(); return; }
     var cards = D.cards[tab];
     var picked = cards.filter(function (c) { return get(c.id).done; }).length;
-    document.getElementById('prog').textContent = 'مختارة ' + picked + ' من ' + cards.length;
+    var hid = cards.filter(function (c) { return c.dupOf; }).length;
+    document.getElementById('prog').textContent = 'مختارة ' + picked + ' من ' + cards.length +
+      (hid && !showDup ? ' · ' + hid + ' مكرر مخفي' : '');
 
     var html = '';
     var month = null, week = null;
     cards.forEach(function (c) {
       var st = get(c.id);
+      if (c.dupOf && !showDup) return;
       if (filter === 'picked' && !st.done) return;
       if (filter === 'todo' && st.done) return;
       if (c.month !== month) {
@@ -224,15 +228,18 @@
     }
 
     return '' +
-      '<article class="card' + (st.done ? ' done' : '') + (c.place && c.place !== 'office' ? ' shoot' : '') + '" id="c-' + c.num + '">' +
+      '<article class="card' + (st.done ? ' done' : '') + (c.place && c.place !== 'office' ? ' shoot' : '') + (c.dupOf ? ' dupcard' : '') + '" id="c-' + c.num + '">' +
       '<div class="card-head">' +
         '<input class="chk" type="checkbox" data-id="' + esc(c.id) + '"' + (st.done ? ' checked' : '') + ' aria-label="أعمله">' +
         '<p class="ttl">' + esc(c.title) + '</p>' +
+        (c.isNew ? '<span class="bnew">جديدة</span>' : '') +
         (c.place && c.place !== 'office' ? '<span class="bshoot">تصوير بره</span>' : '') +
         '<span class="num">' + c.num + '</span>' +
       '</div>' +
       '<div class="rate"><span class="lbl">تقييم ونيس والوكلاء</span><span class="st">' + stars(c.stars) + '</span></div>' +
       '<div class="meta">' + meta + '</div>' +
+      (c.dupOf ? '<p class="dupnote">مكرر — شوف رقم <a href="#c-' + c.dupOf + '">' + c.dupOf + '</a></p>' : '') +
+      '<p class="ref"><b>المصدر/المرجع:</b> ' + esc(c.ref || 'الخطة') + '</p>' +
       (placeLabel(c) ? '<p class="place"><b>مكان التصوير:</b> ' + esc(placeLabel(c)) + (c.officeAlt ? ' — البديل: ' + esc(c.officeAlt) : '') + '</p>' : '') +
       plan +
       '<div class="ctrl">' +
@@ -359,6 +366,7 @@
         timing: when,
         form: st.form, series: st.series,
         place: placeLabel(c) || 'المكتب/المخزن',
+        ref: c.ref || '',
         chars: cardChars(c, st),
         note: st.note
       };
@@ -412,6 +420,12 @@
     if (!b) return;
     filter = b.getAttribute('data-f');
     document.querySelectorAll('#filter button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    render();
+  });
+  var db = document.querySelector('#filter button[data-d]');
+  if (db) db.addEventListener('click', function () {
+    showDup = !showDup;
+    db.classList.toggle('on', showDup);
     render();
   });
   document.getElementById('export-json').addEventListener('click', exportJson);

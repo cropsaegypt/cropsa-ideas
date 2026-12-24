@@ -85,6 +85,12 @@ textarea{min-height:38px;resize:vertical}
 .bshoot{font-size:10.5px;font-weight:600;color:#9b2c2c;background:#f8dede;border-radius:999px;padding:2px 8px;white-space:nowrap}
 .place{margin:4px 0 0;font-size:12px;color:#8a4b4b;background:#fbeaea;border-radius:8px;padding:6px 8px;line-height:1.6}
 .sht{font-size:10.5px;color:#9b2c2c;background:#f8dede;border-radius:999px;padding:1px 7px;white-space:nowrap}
+.bnew{font-size:10.5px;font-weight:600;color:#1f5d4c;background:#e3f1ea;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.ref{margin:6px 0 0;font-size:11.5px;color:var(--ink3)}
+.dupnote{margin:6px 0 0;font-size:12px;color:#8a6a2f;background:#fbf3e2;border-radius:8px;padding:5px 8px}
+.dupnote a{color:#8a6a2f;font-weight:700}
+.dupcard{opacity:.72}
+.dupbtn.on{background:var(--green-soft);border-color:#bcd3c8;color:var(--green);font-weight:600}
 .foot{padding:16px 14px 40px;color:var(--ink3);font-size:11.5px;max-width:900px;margin:0 auto}
 .foot p{margin:4px 0}
 
