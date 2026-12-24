@@ -46,6 +46,10 @@
     });
     return out;
   }
+  function placeLabel(c) {
+    if (!c.place || c.place === 'office') return '';
+    return c.place === 'mixed' ? 'تصوير بره + جوه المكتب' : 'تصوير بره المكتب';
+  }
   function cardChars(c, st) {
     return (st.chars === null || st.chars === undefined) ? (c.chars || []).slice() : st.chars;
   }
@@ -82,22 +86,23 @@
   }
 
   function countsFor(plat) {
-    var cards = D.cards[plat] || [], w = {}, m = {}, tot = { all: cards.length, done: 0 };
+    var cards = D.cards[plat] || [], w = {}, m = {}, tot = { all: cards.length, done: 0, shoot: 0 };
     cards.forEach(function (c) {
       var k = (c.month || '') + '|' + (c.week || 'من غير ميعاد'), mk = c.month || '';
-      w[k] = w[k] || { all: 0, done: 0 };
-      m[mk] = m[mk] || { all: 0, done: 0 };
+      w[k] = w[k] || { all: 0, done: 0, shoot: 0 };
+      m[mk] = m[mk] || { all: 0, done: 0, shoot: 0 };
       w[k].all++; m[mk].all++;
+      if (c.place && c.place !== 'office') { w[k].shoot++; m[mk].shoot++; tot.shoot++; }
       if (get(c.id).done) { w[k].done++; m[mk].done++; tot.done++; }
     });
     return { w: w, m: m, tot: tot };
   }
   function counts() {
     if (tab !== 'summary') return countsFor(tab);
-    var all = { w: {}, m: {}, tot: { all: 0, done: 0 } };
+    var all = { w: {}, m: {}, tot: { all: 0, done: 0, shoot: 0 } };
     PLAT.forEach(function (p) {
       var c = countsFor(p);
-      all.tot.all += c.tot.all; all.tot.done += c.tot.done;
+      all.tot.all += c.tot.all; all.tot.done += c.tot.done; all.tot.shoot += c.tot.shoot;
       Object.keys(c.m).forEach(function (k) { all.m[p + '|' + k] = c.m[k]; });
     });
     return all;
@@ -134,7 +139,8 @@
     document.getElementById('prog').textContent = 'مختارة ' + all.tot.done + ' من ' + all.tot.all;
     var NAMES = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام' };
     var html = '<h2 class="month">الملخص</h2>' +
-      '<p class="goal">العدّاد بيتحدّث لوحده مع كل تشيك. إجمالي التلات منصات: <b>' + all.tot.done + ' من ' + all.tot.all + '</b></p>';
+      '<p class="goal">العدّاد بيتحدّث لوحده مع كل تشيك. إجمالي التلات منصات: <b>' + all.tot.done + ' من ' + all.tot.all + '</b>' +
+      (all.tot.shoot ? ' — منهم <b>' + all.tot.shoot + '</b> محتاجين تصوير بره (الكروت الحمرا).' : '') + '</p>';
     PLAT.forEach(function (p) {
       var cc = countsFor(p);
       html += '<h2 class="month">' + esc(NAMES[p]) + '</h2>' +
@@ -149,10 +155,13 @@
       groups.forEach(function (g) {
         var o = cc.m[g.label] || { all: 0, done: 0 };
         var rows = g.weeks.map(function (w) {
-          return '<div class="row"><span>' + (w.label === 'من غير ميعاد' ? w.label : 'أسبوع ' + esc(w.label)) + '</span><span class="' + (w.o.done ? 'tot' : '') + '">' + cntText(w.o) + '</span></div>';
+          return '<div class="row"><span>' + (w.label === 'من غير ميعاد' ? w.label : 'أسبوع ' + esc(w.label)) + '</span>' +
+            (w.o.shoot ? '<span class="sht">' + w.o.shoot + ' تصوير بره</span>' : '') +
+            '<span class="' + (w.o.done ? 'tot' : '') + '">' + cntText(w.o) + '</span></div>';
         }).join('');
         html += '<div class="sum"><h3>' + esc(g.label) + '</h3>' + rows +
-          '<div class="row"><span>إجمالي الشهر</span><span class="tot">' + cntText(o) + '</span></div></div>';
+          '<div class="row"><span>إجمالي الشهر</span>' + (o.shoot ? '<span class="sht">' + o.shoot + ' تصوير بره</span>' : '') +
+          '<span class="tot">' + cntText(o) + '</span></div></div>';
       });
     });
     document.getElementById('main').innerHTML = html;
@@ -215,14 +224,16 @@
     }
 
     return '' +
-      '<article class="card' + (st.done ? ' done' : '') + '" id="c-' + c.num + '">' +
+      '<article class="card' + (st.done ? ' done' : '') + (c.place && c.place !== 'office' ? ' shoot' : '') + '" id="c-' + c.num + '">' +
       '<div class="card-head">' +
         '<input class="chk" type="checkbox" data-id="' + esc(c.id) + '"' + (st.done ? ' checked' : '') + ' aria-label="أعمله">' +
         '<p class="ttl">' + esc(c.title) + '</p>' +
+        (c.place && c.place !== 'office' ? '<span class="bshoot">تصوير بره</span>' : '') +
         '<span class="num">' + c.num + '</span>' +
       '</div>' +
       '<div class="rate"><span class="lbl">تقييم ونيس والوكلاء</span><span class="st">' + stars(c.stars) + '</span></div>' +
       '<div class="meta">' + meta + '</div>' +
+      (placeLabel(c) ? '<p class="place"><b>مكان التصوير:</b> ' + esc(placeLabel(c)) + (c.officeAlt ? ' — البديل: ' + esc(c.officeAlt) : '') + '</p>' : '') +
       plan +
       '<div class="ctrl">' +
         '<div class="field"><label>النوع</label><select data-id="' + esc(c.id) + '" data-k="type"><option value="">—</option>' + types + '</select></div>' +
@@ -347,6 +358,7 @@
         type: st.type || c.types.join(' / '),
         timing: when,
         form: st.form, series: st.series,
+        place: placeLabel(c) || 'المكتب/المخزن',
         chars: cardChars(c, st),
         note: st.note
       };
@@ -375,7 +387,7 @@
     if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة وحاول تاني.'); return; }
     var rows = sel.map(function (s) {
       return '<article class="card"><div class="card-head"><p class="ttl">' + s.num + '. ' + esc(s.title) + '</p></div>' +
-        '<div class="meta">' + esc([s.month, s.week, s.type, s.form, s.series, s.timing, (s.chars || []).join('، ')].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="meta">' + esc([s.month, s.week, s.type, s.form, s.series, s.timing, (s.chars || []).join('، '), s.place].filter(Boolean).join(' · ')) + '</div>' +
         (s.note ? '<p class="desc"><b>ملاحظة:</b> ' + esc(s.note) + '</p>' : '') + '</article>';
     }).join('');
     var label = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام', summary: 'كل المنصات' }[tab];
