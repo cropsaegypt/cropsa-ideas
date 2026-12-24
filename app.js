@@ -4,7 +4,8 @@
   var D = window.IDEAS;
   var state = load();
   var tab = (location.hash || '#fb').replace('#', '');
-  if (!D.cards[tab]) tab = 'fb';
+  var PLAT = ['fb', 'li', 'ig'];
+  if (tab !== 'summary' && !D.cards[tab]) tab = 'fb';
   var filter = 'all';
 
   function load() {
@@ -12,11 +13,11 @@
     catch (e) { return {}; }
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); }
-    catch (e) { /* الوضع الخاص في المتصفح ممكن يمنع التخزين */ }
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
   }
   function get(id) {
-    if (!state[id]) state[id] = { done: false, type: '', time: '', form: '', series: '', note: '' };
+    if (!state[id]) state[id] = { done: false, type: '', time: '', form: '', series: '', note: '', chars: null, laterMonth: '', laterWeek: '' };
+    if (state[id].chars === undefined) state[id].chars = null;
     return state[id];
   }
   function esc(s) {
@@ -24,11 +25,19 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function stars(n) {
+    n = Math.max(0, Math.min(5, n || 0));
+    return '★'.repeat(n) + '☆'.repeat(5 - n);
+  }
+  function cardChars(c, st) {
+    return (st.chars === null || st.chars === undefined) ? (c.chars || []).slice() : st.chars;
+  }
 
   function render() {
     document.querySelectorAll('#tabs a').forEach(function (a) {
       a.classList.toggle('on', a.getAttribute('data-tab') === tab);
     });
+    if (tab === 'summary') { renderSummary(); return; }
     var cards = D.cards[tab];
     var picked = cards.filter(function (c) { return get(c.id).done; }).length;
     document.getElementById('prog').textContent = 'مختارة ' + picked + ' من ' + cards.length;
@@ -46,7 +55,7 @@
       }
       if (c.week !== week) {
         week = c.week;
-        html += '<h3 class="week">أسبوع ' + esc(week) + '</h3>';
+        html += '<h3 class="week">أسبوع ' + esc(week) + '<span class="cnt" data-cnt="week" data-w="' + esc(month + '|' + week) + '"></span></h3>';
         if (c.weekGoal) html += '<p class="goal"><b>هدف الأسبوع في الخطة:</b> ' + esc(c.weekGoal) + '</p>';
       }
       html += cardHtml(c, st);
@@ -55,11 +64,83 @@
     wire();
   }
 
-  function stars(n) {
-    n = Math.max(0, Math.min(5, n || 0));
-    return '★'.repeat(n) + '☆'.repeat(5 - n);
+  function countsFor(plat) {
+    var cards = D.cards[plat] || [], w = {}, m = {}, tot = { all: cards.length, done: 0 };
+    cards.forEach(function (c) {
+      var k = (c.month || '') + '|' + (c.week || 'من غير ميعاد'), mk = c.month || '';
+      w[k] = w[k] || { all: 0, done: 0 };
+      m[mk] = m[mk] || { all: 0, done: 0 };
+      w[k].all++; m[mk].all++;
+      if (get(c.id).done) { w[k].done++; m[mk].done++; tot.done++; }
+    });
+    return { w: w, m: m, tot: tot };
   }
-
+  function counts() {
+    if (tab !== 'summary') return countsFor(tab);
+    var all = { w: {}, m: {}, tot: { all: 0, done: 0 } };
+    PLAT.forEach(function (p) {
+      var c = countsFor(p);
+      all.tot.all += c.tot.all; all.tot.done += c.tot.done;
+      Object.keys(c.m).forEach(function (k) { all.m[p + '|' + k] = c.m[k]; });
+    });
+    return all;
+  }
+  function cntText(o) { return 'مختار ' + o.done + ' من ' + o.all; }
+  function updateCounts() {
+    var cc = counts();
+    document.getElementById('prog').textContent = 'مختارة ' + cc.tot.done + ' من ' + cc.tot.all;
+    document.querySelectorAll('.cnt[data-cnt="week"]').forEach(function (el) {
+      var o = cc.w[el.getAttribute('data-w')] || { all: 0, done: 0 };
+      el.textContent = cntText(o);
+      el.classList.toggle('has', o.done > 0);
+    });
+  }
+  var toastT = null;
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { el.classList.remove('show'); }, 3200);
+  }
+  function postsLine(n, week) {
+    var where = (week === 'من غير ميعاد' ? 'في الأفكار اللي من غير ميعاد' : 'في أسبوع ' + week);
+    if (!n) return 'مفيش بوستات مختارة ' + where;
+    if (n === 1) return 'بقى عندك بوست واحد ' + where;
+    if (n === 2) return 'بقى عندك بوستين ' + where;
+    if (n <= 10) return 'بقى عندك ' + n + ' بوستات ' + where;
+    return 'بقى عندك ' + n + ' بوست ' + where;
+  }
+  function renderSummary() {
+    var all = counts();
+    document.getElementById('prog').textContent = 'مختارة ' + all.tot.done + ' من ' + all.tot.all;
+    var NAMES = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام' };
+    var html = '<h2 class="month">الملخص</h2>' +
+      '<p class="goal">العدّاد بيتحدّث لوحده مع كل تشيك. إجمالي التلات منصات: <b>' + all.tot.done + ' من ' + all.tot.all + '</b></p>';
+    PLAT.forEach(function (p) {
+      var cc = countsFor(p);
+      html += '<h2 class="month">' + esc(NAMES[p]) + '</h2>' +
+        '<p class="goal"><b>' + cc.tot.done + ' من ' + cc.tot.all + '</b> مختارة على ' + esc(NAMES[p]) + '</p>';
+      var groups = [], gmap = {};
+      (D.cards[p] || []).forEach(function (c) {
+        var mk = c.month || 'من غير ميعاد';
+        if (!gmap[mk]) { gmap[mk] = { label: mk, weeks: [], wmap: {} }; groups.push(gmap[mk]); }
+        var wk = c.week || 'من غير ميعاد';
+        if (!gmap[mk].wmap[wk]) { gmap[mk].wmap[wk] = { label: wk, o: cc.w[(c.month || '') + '|' + wk] || { all: 0, done: 0 } }; gmap[mk].weeks.push(gmap[mk].wmap[wk]); }
+      });
+      groups.forEach(function (g) {
+        var o = cc.m[g.label] || { all: 0, done: 0 };
+        var rows = g.weeks.map(function (w) {
+          return '<div class="row"><span>' + (w.label === 'من غير ميعاد' ? w.label : 'أسبوع ' + esc(w.label)) + '</span><span class="' + (w.o.done ? 'tot' : '') + '">' + cntText(w.o) + '</span></div>';
+        }).join('');
+        html += '<div class="sum"><h3>' + esc(g.label) + '</h3>' + rows +
+          '<div class="row"><span>إجمالي الشهر</span><span class="tot">' + cntText(o) + '</span></div></div>';
+      });
+    });
+    document.getElementById('main').innerHTML = html;
+  }
+  function mokey(k) { return k == null ? '' : k; }
   function cardHtml(c, st) {
     var types = D.types[tab].map(function (t) {
       return '<option value="' + esc(t) + '"' + (st.type === t ? ' selected' : '') + '>' + esc(t) + '</option>';
@@ -76,10 +157,34 @@
     if (c.idea) plan += '<p class="desc"><b>الفكرة:</b> ' + esc(c.idea) + '</p>';
     if (c.exec) plan += '<p class="desc"><b>التنفيذ:</b> ' + esc(c.exec) + '</p>';
     if (c.hook) plan += '<p class="desc"><b>الهوك/النص من الخطة:</b> ' + esc(c.hook) + '</p>';
-    if (c.chars && c.chars.length) plan += '<p class="desc"><b>الشخصية:</b> ' + esc(c.chars.join('، ')) + '</p>';
+    if (c.chars && c.chars.length) plan += '<p class="desc"><b>الشخصية في الخطة:</b> ' + esc(c.chars.join('، ')) + '</p>';
     if (c.note) plan += '<p class="desc"><b>ملاحظة من الخطة:</b> ' + esc(c.note) + '</p>';
     if (!plan) plan = '<p class="desc muted">الخطة ملهاش شرح أطول للفكرة دي.</p>';
     else if (c.thin) plan += '<p class="desc muted">الخطة ملهاش شرح أطول للفكرة دي.</p>';
+
+    var charBlock = '';
+    if (tab === 'fb') {
+      var chosen = cardChars(c, st);
+      charBlock = '<div class="field chars"><label>الشخصيات (اختيار متعدد)</label><div class="chips">' +
+        (D.chars.fb || []).map(function (x) {
+          return '<button type="button" class="cchip' + (chosen.indexOf(x) > -1 ? ' on' : '') + '" data-id="' + esc(c.id) + '" data-c="' + esc(x) + '">' + esc(x) + '</button>';
+        }).join('') + '</div></div>';
+    }
+
+    var laterBlock = '';
+    if (st.time === 'later') {
+      var mOpts = (D.months[tab] || []).map(function (m) {
+        return '<option value="' + esc(m.key) + '"' + (st.laterMonth === m.key ? ' selected' : '') + '>' + esc(m.label) + '</option>';
+      }).join('');
+      var wk = [];
+      (D.months[tab] || []).forEach(function (m) { if (m.key === st.laterMonth) wk = m.weeks; });
+      var wOpts = wk.map(function (w) {
+        return '<option value="' + esc(w.label) + '"' + (st.laterWeek === w.label ? ' selected' : '') + '>أسبوع ' + w.n + ' — ' + esc(w.label) + '</option>';
+      }).join('');
+      laterBlock = '<div class="field later"><label>الشهر</label><select data-id="' + esc(c.id) + '" data-k="laterMonth"><option value="">اختار الشهر</option>' + mOpts + '</select></div>' +
+        (st.laterMonth ? '<div class="field later"><label>الأسبوع</label><select data-id="' + esc(c.id) + '" data-k="laterWeek"><option value="">اختار الأسبوع</option>' + wOpts + '</select></div>' : '') +
+        ((st.laterMonth && st.laterWeek) ? '' : '<p class="req">لازم تختار الشهر والأسبوع مع بعض.</p>');
+    }
 
     return '' +
       '<article class="card' + (st.done ? ' done' : '') + '" id="c-' + c.num + '">' +
@@ -99,6 +204,8 @@
         '</div></div>' +
         '<div class="field"><label>الشكل</label><select data-id="' + esc(c.id) + '" data-k="form"><option value="">—</option>' + forms + '</select></div>' +
         (st.form === 'سلسلة' ? '<div class="field series"><label>اسم السلسلة</label><select data-id="' + esc(c.id) + '" data-k="series"><option value="">—</option>' + ser + '</select></div>' : '') +
+        laterBlock +
+        charBlock +
         '<div class="field note"><label>ملاحظتك</label><textarea data-id="' + esc(c.id) + '" data-k="note" rows="2" placeholder="اكتب ملاحظتك هنا">' + esc(st.note) + '</textarea></div>' +
       '</div>' +
       '</article>';
@@ -107,17 +214,41 @@
   function wire() {
     document.querySelectorAll('.chk').forEach(function (el) {
       el.addEventListener('change', function () {
-        var st = get(el.getAttribute('data-id'));
-        st.done = el.checked;
-        save(); render();
+        var id = el.getAttribute('data-id');
+        get(id).done = el.checked;
+        save();
+        if (filter !== 'all') { render(); return; }
+        var card = el.closest('.card');
+        if (card) card.classList.toggle('done', el.checked);
+        updateCounts();
+        var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+        if (c) {
+          var o = counts().w[(c.month || '') + '|' + (c.week || 'من غير ميعاد')] || { all: 0, done: 0 };
+          toast(postsLine(o.done, c.week || 'من غير ميعاد'));
+        }
       });
     });
     document.querySelectorAll('select[data-k]').forEach(function (el) {
       el.addEventListener('change', function () {
         var st = get(el.getAttribute('data-id'));
-        st[el.getAttribute('data-k')] = el.value;
+        var k = el.getAttribute('data-k');
+        st[k] = el.value;
+        if (k === 'laterMonth') st.laterWeek = '';
         save();
-        if (el.getAttribute('data-k') === 'form') render();
+        if (k === 'form' || k === 'laterMonth') render();
+      });
+    });
+    document.querySelectorAll('.cchip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-id'), name = b.getAttribute('data-c');
+        var st = get(id);
+        var c = D.cards[tab].filter(function (x) { return x.id === id; })[0];
+        var cur = cardChars(c, st).slice();
+        var i = cur.indexOf(name);
+        if (i > -1) cur.splice(i, 1); else cur.push(name);
+        st.chars = cur;
+        save();
+        b.classList.toggle('on', cur.indexOf(name) > -1);
       });
     });
     document.querySelectorAll('.time button').forEach(function (b) {
@@ -125,11 +256,8 @@
         var wrap = b.parentNode, id = wrap.getAttribute('data-id');
         var st = get(id);
         st.time = st.time === b.getAttribute('data-t') ? '' : b.getAttribute('data-t');
-        save();
-        wrap.querySelectorAll('button').forEach(function (x) {
-          x.classList.toggle('on', x.getAttribute('data-t') === st.time);
-        });
-        updateProgress();
+        if (st.time !== 'later') { st.laterMonth = ''; st.laterWeek = ''; }
+        save(); render();
       });
     });
     document.querySelectorAll('textarea[data-k]').forEach(function (el) {
@@ -140,31 +268,25 @@
     });
   }
 
-  function updateProgress() {
-    var cards = D.cards[tab];
-    var picked = cards.filter(function (c) { return get(c.id).done; }).length;
-    document.getElementById('prog').textContent = 'مختارة ' + picked + ' من ' + cards.length;
-  }
-
   function selection() {
-    var cards = D.cards[tab];
+    var cards = tab === 'summary' ? [].concat(D.cards.fb, D.cards.li, D.cards.ig) : D.cards[tab];
     return cards.filter(function (c) { return get(c.id).done; }).map(function (c) {
       var st = get(c.id);
+      var when = st.time === 'same' ? 'نفس الأسبوع' : (st.time === 'later' ? ('بعدين — ' + (st.laterMonth || '؟') + ' — ' + (st.laterWeek || '؟')) : '');
       return {
         num: c.num, title: c.title, month: c.month, week: c.week, date: c.date,
         type: st.type || c.types.join(' / '),
-        timing: st.time === 'same' ? 'نفس الأسبوع' : (st.time === 'later' ? 'بعدين' : ''),
-        form: st.form, series: st.series, note: st.note
+        timing: when,
+        form: st.form, series: st.series,
+        chars: cardChars(c, st),
+        note: st.note
       };
     });
   }
 
   function exportJson() {
     var sel = selection();
-    var out = {
-      platform: tab, exportedAt: new Date().toISOString(),
-      count: sel.length, ideas: sel
-    };
+    var out = { platform: tab, exportedAt: new Date().toISOString(), count: sel.length, ideas: sel };
     var blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -184,10 +306,10 @@
     if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة وحاول تاني.'); return; }
     var rows = sel.map(function (s) {
       return '<article class="card"><div class="card-head"><p class="ttl">' + s.num + '. ' + esc(s.title) + '</p></div>' +
-        '<div class="meta">' + esc([s.month, s.week, s.type, s.form, s.series, s.timing].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="meta">' + esc([s.month, s.week, s.type, s.form, s.series, s.timing, (s.chars || []).join('، ')].filter(Boolean).join(' · ')) + '</div>' +
         (s.note ? '<p class="desc"><b>ملاحظة:</b> ' + esc(s.note) + '</p>' : '') + '</article>';
     }).join('');
-    var label = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام' }[tab];
+    var label = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام', summary: 'كل المنصات' }[tab];
     w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>أفكار ' + label + ' المختارة</title>' +
       '<style>' + PRINT_CSS + '</style></head><body>' +
       '<h1>أفكار ' + label + ' المختارة — ' + sel.length + ' فكرة</h1>' +
@@ -215,8 +337,9 @@
   document.getElementById('export-pdf').addEventListener('click', exportPdf);
   window.addEventListener('hashchange', function () {
     var h = (location.hash || '#fb').replace('#', '');
-    if (D.cards[h] && h !== tab) { tab = h; render(); }
+    if ((D.cards[h] || h === 'summary') && h !== tab) { tab = h; render(); }
   });
 
   render();
+  if (tab !== 'summary') updateCounts();
 })();
