@@ -5,11 +5,16 @@
   var state = load();
   var tab = (location.hash || '#fb').replace('#', '');
   var PLAT = ['fb', 'li', 'ig'];
-  if (tab !== 'summary' && !D.cards[tab]) tab = 'fb';
+  if (tab !== 'summary' && tab !== 'intros' && !D.cards[tab]) tab = 'fb';
   var filter = 'all';
   var showDup = false;
   var catFilter = '';
   var placeFilter = '';
+  var pillarFilter = '';
+  var PILLARS = ['كشكول الواحد', 'الأجل والتمويل الإسلامي', 'محل زراعي على تليفونك'];
+  function pillarOf(c, st) { return (st && st.pillar != null) ? st.pillar : (c.pillar || ''); }
+  var monthFilter = '';
+  var weekFilter = '';
   var OKEY = 'cropsa-ideas-order-v1';
   var order = loadOrder();
   function loadOrder() {
@@ -74,10 +79,14 @@
     if (filter === 'picked' && !st.done) return false;
     if (filter === 'todo' && st.done) return false;
     if (catFilter && (c.category || 'غير مصنّف') !== catFilter) return false;
+    if (monthFilter && (c.month || '') !== monthFilter) return false;
+    if (weekFilter && (c.week || '') !== weekFilter) return false;
     if (placeFilter === 'out' && !(c.place && c.place !== 'office')) return false;
     if (placeFilter === 'office' && (c.place && c.place !== 'office')) return false;
     if (placeFilter === 'char' && !(c.chars && c.chars.length)) return false;
     if (placeFilter === 'nochar' && (c.chars && c.chars.length)) return false;
+    if (pillarFilter === '__none') { if (pillarOf(c, st)) return false; }
+    else if (pillarFilter && pillarOf(c, st) !== pillarFilter) return false;
     return true;
   }
 
@@ -89,7 +98,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
   }
   function get(id) {
-    if (!state[id]) state[id] = { done: false, type: '', time: '', form: '', series: '', note: '', chars: null, laterMonth: '', laterWeek: '' };
+    if (!state[id]) state[id] = { done: false, type: '', time: '', form: '', series: '', note: '', chars: null, laterMonth: '', laterWeek: '', pillar: null };
     if (state[id].chars === undefined) state[id].chars = null;
     return state[id];
   }
@@ -135,8 +144,12 @@
       a.classList.toggle('on', a.getAttribute('data-tab') === tab);
     });
     fillFilters();
+    fillMonthWeek();
     if (tab === 'summary') { renderSummary(); return; }
+    if (tab === 'intros') { renderIntros(); return; }
     var cards = orderedCards(tab);
+    var tw = document.querySelector('.tools');
+    if (tw) tw.style.display = '';
     var picked = cards.filter(function (c) { return get(c.id).done; }).length;
     var hid = cards.filter(function (c) { return c.dupOf; }).length;
     document.getElementById('prog').textContent = 'مختارة ' + picked + ' من ' + cards.length +
@@ -181,12 +194,51 @@
     });
     var sig = order.join('|');
     if (sel.getAttribute('data-sig') !== sig) {
-      sel.innerHTML = '<option value="">كل التصنيفات</option>' + order.map(function (k) {
+      sel.innerHTML = '<option value="">الكل</option>' + order.map(function (k) {
         return '<option value="' + esc(k) + '">' + esc(k) + ' (' + cats[k] + ')</option>';
       }).join('');
       sel.setAttribute('data-sig', sig);
     }
     sel.value = catFilter;
+  }
+  function fillMonthWeek() {
+    var ms = document.getElementById('f-month');
+    var ws = document.getElementById('f-week');
+    if (!ms || !ws) return;
+    var months = [];
+    if (tab === 'summary') {
+      var seen = {};
+      PLAT.forEach(function (p) {
+        (D.months[p] || []).forEach(function (m) {
+          if (!seen[m.key]) { seen[m.key] = { key: m.key, weeks: [] }; months.push(seen[m.key]); }
+          (m.weeks || []).forEach(function (w) {
+            if (seen[m.key].weeks.indexOf(w.label) < 0) seen[m.key].weeks.push(w.label);
+          });
+        });
+      });
+    } else {
+      months = (D.months[tab] || []).map(function (m) {
+        return { key: m.key, weeks: (m.weeks || []).map(function (w) { return w.label; }) };
+      });
+    }
+    var sig = months.map(function (m) { return m.key; }).join('|');
+    if (ms.getAttribute('data-sig') !== sig) {
+      ms.innerHTML = '<option value="">الكل</option>' + months.map(function (m) {
+        return '<option value="' + esc(m.key) + '">' + esc(m.key) + '</option>';
+      }).join('');
+      ms.setAttribute('data-sig', sig);
+    }
+    ms.value = monthFilter;
+    var weeks = [];
+    months.forEach(function (m) { if (!monthFilter || m.key === monthFilter) m.weeks.forEach(function (w) { if (weeks.indexOf(w) < 0) weeks.push(w); }); });
+    var wsig = weeks.join('|');
+    if (ws.getAttribute('data-sig') !== wsig) {
+      ws.innerHTML = '<option value="">الكل</option>' + weeks.map(function (w) {
+        return '<option value="' + esc(w) + '">أسبوع ' + esc(w) + '</option>';
+      }).join('');
+      ws.setAttribute('data-sig', wsig);
+    }
+    ws.value = weekFilter;
   }
   function countsFor(plat) {
     var cards = D.cards[plat] || [], w = {}, m = {}, tot = { all: cards.length, done: 0, shoot: 0 };
@@ -237,11 +289,66 @@
     if (n <= 10) return 'بقى عندك ' + n + ' بوستات ' + where;
     return 'بقى عندك ' + n + ' بوست ' + where;
   }
+  function renderIntros() {
+    var wrap = document.querySelector('.tools');
+    if (wrap) wrap.style.display = 'none';
+    var list = D.intros || [];
+    var chosen = list.filter(function (x) { return get(x.id).done; }).length;
+    document.getElementById('prog').textContent = 'مختار ' + chosen + ' من ' + list.length;
+    var html = '<h2 class="month">الإنتروهات</h2>' +
+      '<p class="goal">تلات إنتروهات للفيديو، لوحدهم بره كروت الأفكار. <b>مش أساس لأي حاجة</b> — تبص عليهم وتختار اللي يعجبك. المعاينات توصل من وكيل المونتاج وتتحط في مكانها هنا.</p>' +
+      '<div class="intros">' + list.map(function (x, i) {
+        var st = get(x.id);
+        return '<article class="card intro' + (st.done ? ' done' : '') + '" id="c-' + esc(x.id) + '">' +
+          '<div class="card-head">' +
+            '<input class="chk" type="checkbox" data-id="' + esc(x.id) + '"' + (st.done ? ' checked' : '') + ' aria-label="اخترته">' +
+            '<p class="ttl">' + esc(x.name) + '</p>' +
+            '<span class="num">' + (i + 1) + '</span>' +
+          '</div>' +
+          '<div class="badges"><span class="bcat">' + esc(x.tag) + '</span><span class="bpill">' + esc(x.len) + '</span></div>' +
+          '<p class="desc">' + esc(x.desc) + '</p>' +
+          '<p class="ref"><b>ينفع مع:</b> ' + esc(x.use) + '</p>' +
+          '<div class="preview" data-id="' + esc(x.id) + '">' +
+            '<div class="ph">مكان المعاينة — فاضي لحد ما توصل من وكيل المونتاج</div>' +
+            '<p class="req">لسه مستني معاينة (صورة أو فيديو).</p>' +
+          '</div>' +
+        '</article>';
+      }).join('') + '</div>';
+    document.getElementById('main').innerHTML = html;
+    document.querySelectorAll('#main .chk').forEach(function (el) {
+      el.addEventListener('change', function () {
+        get(el.getAttribute('data-id')).done = el.checked;
+        save();
+        renderIntros();
+      });
+    });
+  }
+
   function renderSummary() {
+    var tw = document.querySelector('.tools');
+    if (tw) tw.style.display = '';
     var all = counts();
+    var noPillar = 0;
+    PLAT.forEach(function (p) { (D.cards[p] || []).forEach(function (c) { if (!pillarOf(c, get(c.id))) noPillar++; }); });
     document.getElementById('prog').textContent = 'مختارة ' + all.tot.done + ' من ' + all.tot.all;
     var NAMES = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام' };
-    var html = '<h2 class="month">الملخص</h2>' +
+    var html = '<div class="stats">' +
+      '<div class="stat"><div class="k">إجمالي الأفكار</div><div class="v">' + all.tot.all + '</div></div>' +
+      '<div class="stat"><div class="k">مختارة</div><div class="v">' + all.tot.done + '</div></div>' +
+      '<div class="stat red"><div class="k">محتاجة تصوير بره</div><div class="v">' + all.tot.shoot + '</div></div>' +
+      '<div class="stat"><div class="k">باقي</div><div class="v">' + (all.tot.all - all.tot.done) + '</div></div>' +
+      '</div>' +
+      '<h2 class="month">الأهداف</h2>' +
+      '<div class="pillgrid">' +
+        PILLARS.map(function (x) {
+          var n = 0, dn = 0;
+          PLAT.forEach(function (p) { (D.cards[p] || []).forEach(function (c) { if (pillarOf(c, get(c.id)) === x) { n++; if (get(c.id).done) dn++; } }); });
+          return '<div class="pillcard"><div class="pk">' + esc(x) + '</div><div class="pv">' + n + '</div><div class="pk">منهم مختار ' + dn + '</div></div>';
+        }).join('') +
+        '<div class="pillcard none"><div class="pk">من غير هدف من التلاتة</div><div class="pv">' + noPillar + '</div><div class="pk">دوس هنا تشوفهم</div></div>' +
+      '</div>' +
+      '<p class="pillnote">الجمهور المستهدف لكل فكرة: <b>مزارع وتاجر</b> الاتنين — مفيش فكرة لجانب واحد بس.</p>' +
+      '<h2 class="month">الملخص</h2>' +
       '<p class="goal">العدّاد بيتحدّث لوحده مع كل تشيك. إجمالي التلات منصات: <b>' + all.tot.done + ' من ' + all.tot.all + '</b>' +
       (all.tot.shoot ? ' — منهم <b>' + all.tot.shoot + '</b> محتاجين تصوير بره (الكروت الحمرا).' : '') + '</p>';
     PLAT.forEach(function (p) {
@@ -289,6 +396,14 @@
       return '<option value="' + esc(f) + '"' + (st.form === f ? ' selected' : '') + '>' + esc(f) + '</option>';
     }).join('');
     var meta = [c.date, c.fmt, c.source, c.code].filter(Boolean).map(esc).join(' · ');
+    var badges = '';
+    if (c.category && c.category !== 'غير مصنّف') badges += '<span class="bcat">' + esc(c.category) + '</span>';
+    badges += (c.chars && c.chars.length) ? '<span class="bchar">بشخصية</span>' : '<span class="bnchar">بدون شخصية</span>';
+    var pl = pillarOf(c, st);
+    if (pl) badges += '<span class="bpill">' + esc(pl) + '</span>';
+    if (c.isNew) badges += '<span class="bnew">جديدة</span>';
+    if (c.needProduct) badges += '<span class="bprod" title="المنتج محتاج تأكيد من كتالوج كروبسا">منتج افتراضي</span>';
+    if (c.place && c.place !== 'office') badges += '<span class="bshoot">تصوير بره</span>';
 
     var plan = '';
     if (c.idea) plan += '<p class="desc"><b>الفكرة:</b> ' + esc(c.idea) + '</p>';
@@ -346,14 +461,10 @@
       '<div class="card-head">' +
         '<input class="chk" type="checkbox" data-id="' + esc(c.id) + '"' + (st.done ? ' checked' : '') + ' aria-label="أعمله">' +
         '<p class="ttl">' + esc(c.title) + '</p>' +
-        (c.category && c.category !== 'غير مصنّف' ? '<span class="bcat">' + esc(c.category) + '</span>' : '') +
-        ((c.chars && c.chars.length) ? '<span class="bchar">بشخصية</span>' : '<span class="bnchar">بدون شخصية</span>') +
-        (c.isNew ? '<span class="bnew">جديدة</span>' : '') +
-        (c.needProduct ? '<span class="bprod" title="المنتج محتاج تأكيد من كتالوج كروبسا">منتج افتراضي</span>' : '') +
-        (c.place && c.place !== 'office' ? '<span class="bshoot">تصوير بره</span>' : '') +
         '<span class="mv"><button type="button" data-mv="up" data-id="' + esc(c.id) + '" aria-label="قدّم">▲</button><button type="button" data-mv="down" data-id="' + esc(c.id) + '" aria-label="أخّر">▼</button></span>' +
         '<span class="num">' + c.num + '</span>' +
       '</div>' +
+      '<div class="badges">' + badges + '</div>' +
       '<div class="rate"><span class="lbl">تقييم ونيس والوكلاء</span><span class="st">' + stars(c.stars) + '</span></div>' +
       '<div class="meta">' + meta + '</div>' +
       (c.dupOf ? '<p class="dupnote">مكرر — شوف رقم <a href="#c-' + c.dupOf + '">' + c.dupOf + '</a></p>' : '') +
@@ -363,6 +474,10 @@
       (placeLabel(c) ? '<p class="place"><b>مكان التصوير:</b> ' + esc(placeLabel(c)) + (c.officeAlt ? ' — البديل: ' + esc(c.officeAlt) : '') + '</p>' : '') +
       plan +
       '<div class="ctrl">' +
+        '<div class="field"><label>الهدف</label><select data-id="' + esc(c.id) + '" data-k="pillar">' +
+          '<option value=""' + (pillarOf(c, st) === '' ? ' selected' : '') + '>بدون هدف</option>' +
+          PILLARS.map(function (x) { return '<option value="' + esc(x) + '"' + (pillarOf(c, st) === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
+        '</select></div>' +
         '<div class="field"><label>النوع</label><select data-id="' + esc(c.id) + '" data-k="type"><option value="">—</option>' + types + '</select></div>' +
         '<div class="field"><label>التوقيت</label><div class="time" data-id="' + esc(c.id) + '">' +
           '<button type="button" data-t="same" class="' + (st.time === 'same' ? 'on' : '') + '">نفس الأسبوع</button>' +
@@ -401,7 +516,7 @@
         st[k] = el.value;
         if (k === 'laterMonth') st.laterWeek = '';
         save();
-        if (k === 'form' || k === 'laterMonth') render();
+        if (k === 'form' || k === 'laterMonth' || k === 'pillar') render();
       });
     });
     document.querySelectorAll('.mv button').forEach(function (b) {
@@ -564,6 +679,7 @@
     '.tx{font-size:12.5px;white-space:pre-wrap;margin:0}' +
     '.ov{border:1px solid #cfe3d8;background:#f5faf7;border-radius:8px;padding:8px 10px;margin-top:2px}' +
     '.ref{font-size:10.5px;color:#666;word-break:break-all;margin:0}' +
+    '.ix{display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-bottom:1px solid #eee}' +
     '@media print{.pg{padding:12mm 10mm}@page{size:A4;margin:0}}';
 
   function starTxt(n) {
@@ -584,6 +700,15 @@
       gmap[k].items.push(s);
     });
     var pages = '', total = 0;
+    if (groups.length > 1) {
+      var idxRows = groups.map(function (g) {
+        return '<div class="ix"><span>أسبوع ' + esc(g.week || 'من غير ميعاد') + '</span><span>' + g.items.length + ' بوست</span></div>';
+      }).join('');
+      var mLabel = groups[0].month === groups[groups.length - 1].month ? groups[0].month : (groups[0].month + ' → ' + groups[groups.length - 1].month);
+      pages += '<div class="pg"><h1 style="font-size:20px;margin:0 0 4px">فهرس — ' + esc(mLabel || '') + '</h1>' +
+        '<p style="font-size:12px;color:#666;margin:0 0 12px">' + groups.length + ' أسبوع · ' + sel.length + ' بوست · ' + label + '</p>' +
+        idxRows + '</div>';
+    }
     groups.forEach(function (g) {
       g.items.forEach(function (s, i) {
         total++;
@@ -631,8 +756,14 @@
   });
   var fc = document.getElementById('f-cat');
   if (fc) fc.addEventListener('change', function () { catFilter = fc.value; render(); });
+  var fpi = document.getElementById('f-pillar');
+  if (fpi) fpi.addEventListener('change', function () { pillarFilter = fpi.value; render(); });
   var fp = document.getElementById('f-place');
   if (fp) fp.addEventListener('change', function () { placeFilter = fp.value; render(); });
+  var fm = document.getElementById('f-month');
+  if (fm) fm.addEventListener('change', function () { monthFilter = fm.value; weekFilter = ''; render(); });
+  var fw = document.getElementById('f-week');
+  if (fw) fw.addEventListener('change', function () { weekFilter = fw.value; render(); });
   var db = document.querySelector('#filter button[data-d]');
   if (db) db.addEventListener('click', function () {
     showDup = !showDup;

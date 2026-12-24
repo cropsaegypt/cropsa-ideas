@@ -5,18 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>أفكار كروبسا — تشيك ليست</title>
 <meta name="theme-color" content="#2f4a3f">
+<link rel="stylesheet" href="fonts/almarai.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="bar">
   <div class="bar-top">
-    <h1>أفكار كروبسا</h1>
+    <div class="brand"><span class="mark" aria-hidden="true"></span><h1>أفكار كروبسا</h1></div>
     <span class="prog" id="prog">0 / 0</span>
   </div>
   <nav class="tabs" id="tabs">
     <a href="#fb" data-tab="fb">فيسبوك</a>
     <a href="#li" data-tab="li">لينكدإن</a>
     <a href="#ig" data-tab="ig">إنستجرام</a>
+    <a href="#intros" data-tab="intros">الإنتروهات</a>
     <a href="#summary" data-tab="summary">الملخص</a>
   </nav>
   <div class="tools">
@@ -27,14 +29,23 @@
       <button type="button" data-d="1" class="dupbtn">اعرض المكرر</button>
     </div>
     <div class="filters">
-      <select id="f-cat" aria-label="فلتر التصنيف"><option value="">كل التصنيفات</option></select>
-      <select id="f-place" aria-label="فلتر المكان">
-        <option value="">كل الأماكن والشخصيات</option>
+      <div class="f"><span>التصنيف</span><select id="f-cat" aria-label="فلتر التصنيف"><option value="">الكل</option></select></div>
+      <div class="f"><span>الشهر</span><select id="f-month" aria-label="فلتر الشهر"><option value="">الكل</option></select></div>
+      <div class="f"><span>الأسبوع</span><select id="f-week" aria-label="فلتر الأسبوع"><option value="">الكل</option></select></div>
+      <div class="f"><span>الهدف</span><select id="f-pillar" aria-label="فلتر الهدف">
+        <option value="">الكل</option>
+        <option value="كشكول الواحد">كشكول الواحد</option>
+        <option value="الأجل والتمويل الإسلامي">الأجل والتمويل الإسلامي</option>
+        <option value="محل زراعي على تليفونك">محل زراعي على تليفونك</option>
+        <option value="__none">بدون هدف</option>
+      </select></div>
+      <div class="f"><span>المكان</span><select id="f-place" aria-label="فلتر المكان">
+        <option value="">الكل</option>
         <option value="office">مكتب / مخزن</option>
         <option value="out">تصوير بره</option>
         <option value="char">بشخصية</option>
         <option value="nochar">بدون شخصية</option>
-      </select>
+      </select></div>
     </div>
     <div class="acts">
       <button type="button" id="export-pdf" class="primary">تصدير PDF</button>
