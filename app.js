@@ -235,6 +235,7 @@
       '<div class="card-head">' +
         '<input class="chk" type="checkbox" data-id="' + esc(c.id) + '"' + (st.done ? ' checked' : '') + ' aria-label="أعمله">' +
         '<p class="ttl">' + esc(c.title) + '</p>' +
+        (c.category ? '<span class="bcat">' + esc(c.category) + '</span>' : '') +
         (c.isNew ? '<span class="bnew">جديدة</span>' : '') +
         (c.needProduct ? '<span class="bprod" title="المنتج محتاج تأكيد من كتالوج كروبسا">منتج افتراضي</span>' : '') +
         (c.place && c.place !== 'office' ? '<span class="bshoot">تصوير بره</span>' : '') +
@@ -368,6 +369,7 @@
       return {
         num: c.num, title: c.title, month: c.month, week: c.week, date: c.date,
         type: st.type || c.types.join(' / '),
+        category: c.category || '',
         timing: when,
         form: st.form, series: st.series,
         place: placeLabel(c) || 'المكتب/المخزن',
