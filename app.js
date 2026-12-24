@@ -243,7 +243,7 @@
       '<div class="rate"><span class="lbl">تقييم ونيس والوكلاء</span><span class="st">' + stars(c.stars) + '</span></div>' +
       '<div class="meta">' + meta + '</div>' +
       (c.dupOf ? '<p class="dupnote">مكرر — شوف رقم <a href="#c-' + c.dupOf + '">' + c.dupOf + '</a></p>' : '') +
-      '<p class="ref"><b>' + (c.refVerified ? 'المصدر (متحقق)' : 'المصدر/المرجع') + ':</b> ' + linkify(c.ref || 'الخطة') + '</p>' +
+      '<p class="ref"><b>' + (c.refKind === 'post' ? 'المصدر (متحقق)' : (c.refKind === 'page' ? 'المصدر (صفحة متحققة)' : 'المصدر/المرجع')) + ':</b> ' + linkify(c.ref || 'الخطة') + '</p>' +
       (c.needProduct ? '<p class="prodnote">المنتج المذكور في الفكرة محتاج تأكيد من كتالوج كروبسا قبل التنفيذ.</p>' : '') +
       (placeLabel(c) ? '<p class="place"><b>مكان التصوير:</b> ' + esc(placeLabel(c)) + (c.officeAlt ? ' — البديل: ' + esc(c.officeAlt) : '') + '</p>' : '') +
       plan +
