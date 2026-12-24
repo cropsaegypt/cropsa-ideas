@@ -39,12 +39,25 @@
       var st = get(c.id);
       if (filter === 'picked' && !st.done) return;
       if (filter === 'todo' && st.done) return;
-      if (c.month !== month) { month = c.month; week = null; html += '<h2 class="month">' + esc(month) + '</h2>'; }
-      if (c.week !== week) { week = c.week; html += '<h3 class="week">أسبوع ' + esc(week) + '</h3>'; }
+      if (c.month !== month) {
+        month = c.month; week = null;
+        html += '<h2 class="month">' + esc(month) + '</h2>';
+        if (c.monthGoal) html += '<p class="goal"><b>هدف الشهر في الخطة:</b> ' + esc(c.monthGoal) + '</p>';
+      }
+      if (c.week !== week) {
+        week = c.week;
+        html += '<h3 class="week">أسبوع ' + esc(week) + '</h3>';
+        if (c.weekGoal) html += '<p class="goal"><b>هدف الأسبوع في الخطة:</b> ' + esc(c.weekGoal) + '</p>';
+      }
       html += cardHtml(c, st);
     });
     document.getElementById('main').innerHTML = html || '<p class="empty">مفيش أفكار في الفلتر ده.</p>';
     wire();
+  }
+
+  function stars(n) {
+    n = Math.max(0, Math.min(5, n || 0));
+    return '★'.repeat(n) + '☆'.repeat(5 - n);
   }
 
   function cardHtml(c, st) {
@@ -58,10 +71,16 @@
       return '<option value="' + esc(s) + '"' + (st.series === s ? ' selected' : '') + '>' + esc(s) + '</option>';
     }).join('');
     var meta = [c.date, c.fmt, c.source, c.code].filter(Boolean).map(esc).join(' · ');
-    var desc = '';
-    if (c.idea) desc += '<p class="desc"><b>الفكرة:</b> ' + esc(c.idea) + '</p>';
-    if (c.exec) desc += '<p class="desc"><b>التنفيذ:</b> ' + esc(c.exec) + '</p>';
-    if (c.note) desc += '<p class="desc"><b>ملاحظة من الخطة:</b> ' + esc(c.note) + '</p>';
+
+    var plan = '';
+    if (c.idea) plan += '<p class="desc"><b>الفكرة:</b> ' + esc(c.idea) + '</p>';
+    if (c.exec) plan += '<p class="desc"><b>التنفيذ:</b> ' + esc(c.exec) + '</p>';
+    if (c.hook) plan += '<p class="desc"><b>الهوك/النص من الخطة:</b> ' + esc(c.hook) + '</p>';
+    if (c.chars && c.chars.length) plan += '<p class="desc"><b>الشخصية:</b> ' + esc(c.chars.join('، ')) + '</p>';
+    if (c.note) plan += '<p class="desc"><b>ملاحظة من الخطة:</b> ' + esc(c.note) + '</p>';
+    if (!plan) plan = '<p class="desc muted">الخطة ملهاش شرح أطول للفكرة دي.</p>';
+    else if (c.thin) plan += '<p class="desc muted">الخطة ملهاش شرح أطول للفكرة دي.</p>';
+
     return '' +
       '<article class="card' + (st.done ? ' done' : '') + '" id="c-' + c.num + '">' +
       '<div class="card-head">' +
@@ -69,7 +88,9 @@
         '<p class="ttl">' + esc(c.title) + '</p>' +
         '<span class="num">' + c.num + '</span>' +
       '</div>' +
-      '<div class="meta">' + meta + '</div>' + desc +
+      '<div class="rate"><span class="lbl">تقييم ونيس والوكلاء</span><span class="st">' + stars(c.stars) + '</span></div>' +
+      '<div class="meta">' + meta + '</div>' +
+      plan +
       '<div class="ctrl">' +
         '<div class="field"><label>النوع</label><select data-id="' + esc(c.id) + '" data-k="type"><option value="">—</option>' + types + '</select></div>' +
         '<div class="field"><label>التوقيت</label><div class="time" data-id="' + esc(c.id) + '">' +
