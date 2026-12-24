@@ -152,6 +152,17 @@
       var cc = countsFor(p);
       html += '<h2 class="month">' + esc(NAMES[p]) + '</h2>' +
         '<p class="goal"><b>' + cc.tot.done + ' من ' + cc.tot.all + '</b> مختارة على ' + esc(NAMES[p]) + '</p>';
+      var cats = {}, order = [];
+      (D.cards[p] || []).forEach(function (c) {
+        var k = c.category || 'غير مصنّف';
+        if (!cats[k]) { cats[k] = 0; order.push(k); }
+        cats[k]++;
+      });
+      if (order.length) {
+        html += '<div class="sum"><h3>التصنيفات</h3>' + order.map(function (k) {
+          return '<div class="row"><span>' + esc(k) + '</span><span>' + cats[k] + '</span></div>';
+        }).join('') + '</div>';
+      }
       var groups = [], gmap = {};
       (D.cards[p] || []).forEach(function (c) {
         var mk = c.month || 'من غير ميعاد';
@@ -235,7 +246,7 @@
       '<div class="card-head">' +
         '<input class="chk" type="checkbox" data-id="' + esc(c.id) + '"' + (st.done ? ' checked' : '') + ' aria-label="أعمله">' +
         '<p class="ttl">' + esc(c.title) + '</p>' +
-        (c.category ? '<span class="bcat">' + esc(c.category) + '</span>' : '') +
+        (c.category && c.category !== 'غير مصنّف' ? '<span class="bcat">' + esc(c.category) + '</span>' : '') +
         (c.isNew ? '<span class="bnew">جديدة</span>' : '') +
         (c.needProduct ? '<span class="bprod" title="المنتج محتاج تأكيد من كتالوج كروبسا">منتج افتراضي</span>' : '') +
         (c.place && c.place !== 'office' ? '<span class="bshoot">تصوير بره</span>' : '') +
