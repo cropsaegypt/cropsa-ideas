@@ -1,0 +1,44 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أفكار كروبسا — تشيك ليست</title>
+<meta name="theme-color" content="#2f4a3f">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <div class="bar-top">
+    <h1>أفكار كروبسا</h1>
+    <span class="prog" id="prog">0 / 0</span>
+  </div>
+  <nav class="tabs" id="tabs">
+    <a href="#fb" data-tab="fb">فيسبوك</a>
+    <a href="#li" data-tab="li">لينكدإن</a>
+    <a href="#ig" data-tab="ig">إنستجرام</a>
+  </nav>
+  <div class="tools">
+    <div class="seg" id="filter">
+      <button type="button" data-f="all" class="on">الكل</button>
+      <button type="button" data-f="picked">المختار</button>
+      <button type="button" data-f="todo">الباقي</button>
+    </div>
+    <div class="acts">
+      <button type="button" id="export-pdf" class="primary">تصدير PDF</button>
+      <button type="button" id="export-json">تصدير البيانات</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" aria-live="polite"></main>
+
+<footer class="foot">
+  <p>الاختيارات بتتحفظ على الجهاز ده تلقائيًا (localStorage). مفيش حاجة بتترفع على أي سيرفر.</p>
+  <p>النصوص منقولة من ملفات الخطة الأربعة اللي بعتها فادي، من غير تعديل. اللي وصفه مش موجود في الخطة مكتوب جنبه «الوصف مش موجود في الخطة».</p>
+</footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
