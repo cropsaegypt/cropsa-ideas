@@ -10,6 +10,50 @@
   var showDup = false;
   var catFilter = '';
   var placeFilter = '';
+  var OKEY = 'cropsa-ideas-order-v1';
+  var order = loadOrder();
+  function loadOrder() {
+    try { return JSON.parse(localStorage.getItem(OKEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function saveOrder() {
+    try { localStorage.setItem(OKEY, JSON.stringify(order)); } catch (e) {}
+  }
+  function weekKeyOf(p, c) { return p + '|' + (c.month || '') + '|' + (c.week || ''); }
+  function orderedCards(p) {
+    var cards = D.cards[p] || [];
+    var out = [], i = 0;
+    while (i < cards.length) {
+      var k = weekKeyOf(p, cards[i]);
+      var grp = [];
+      while (i < cards.length && weekKeyOf(p, cards[i]) === k) { grp.push(cards[i]); i++; }
+      var ord = order[k];
+      if (ord && ord.length) {
+        var idx = {};
+        ord.forEach(function (id, n) { idx[id] = n; });
+        grp = grp.map(function (c, n) { return { c: c, r: (idx[c.id] === undefined ? 10000 + n : idx[c.id]) }; })
+                 .sort(function (a, b) { return a.r - b.r; })
+                 .map(function (x) { return x.c; });
+      }
+      out = out.concat(grp);
+    }
+    return out;
+  }
+  function moveCard(id, dir) {
+    var cards = orderedCards(tab);
+    var card = cards.filter(function (c) { return c.id === id; })[0];
+    if (!card) return;
+    var k = weekKeyOf(tab, card);
+    var grp = cards.filter(function (c) { return weekKeyOf(tab, c) === k; });
+    var i = -1;
+    grp.forEach(function (c, n) { if (c.id === id) i = n; });
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= grp.length) return;
+    var ids = grp.map(function (c) { return c.id; });
+    var t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+    order[k] = ids;
+    saveOrder();
+    render();
+  }
   var LKEY = 'cropsa-ideas-locks-v1';
   var locks = loadLocks();
   function loadLocks() {
@@ -92,7 +136,7 @@
     });
     fillFilters();
     if (tab === 'summary') { renderSummary(); return; }
-    var cards = D.cards[tab];
+    var cards = orderedCards(tab);
     var picked = cards.filter(function (c) { return get(c.id).done; }).length;
     var hid = cards.filter(function (c) { return c.dupOf; }).length;
     document.getElementById('prog').textContent = 'مختارة ' + picked + ' من ' + cards.length +
@@ -112,6 +156,7 @@
         week = c.week;
         var lk = locks[tab + '|' + (month || '') + '|' + (week || '')];
         html += '<h3 class="week' + (lk ? ' locked' : '') + '">أسبوع ' + esc(week) + '<span class="cnt" data-cnt="week" data-w="' + esc(month + '|' + week) + '"></span>' +
+          (order[tab + '|' + (month || '') + '|' + (week || '')] ? '<button type="button" class="ordreset" data-k="' + esc(tab + '|' + (month || '') + '|' + (week || '')) + '">رجّع ترتيب الخطة</button>' : '') +
           (lk
             ? '<span class="lockpill">مقفول — ' + ideaCount(lk.items.length) + '</span><button type="button" class="unlockbtn" data-lk="' + esc(tab + '|' + (month || '') + '|' + (week || '')) + '">فتح</button>'
             : '<button type="button" class="lockbtn" data-lk="' + esc(tab + '|' + (month || '') + '|' + (week || '')) + '">اقفل الأسبوع</button>') +
@@ -306,6 +351,7 @@
         (c.isNew ? '<span class="bnew">جديدة</span>' : '') +
         (c.needProduct ? '<span class="bprod" title="المنتج محتاج تأكيد من كتالوج كروبسا">منتج افتراضي</span>' : '') +
         (c.place && c.place !== 'office' ? '<span class="bshoot">تصوير بره</span>' : '') +
+        '<span class="mv"><button type="button" data-mv="up" data-id="' + esc(c.id) + '" aria-label="قدّم">▲</button><button type="button" data-mv="down" data-id="' + esc(c.id) + '" aria-label="أخّر">▼</button></span>' +
         '<span class="num">' + c.num + '</span>' +
       '</div>' +
       '<div class="rate"><span class="lbl">تقييم ونيس والوكلاء</span><span class="st">' + stars(c.stars) + '</span></div>' +
@@ -356,6 +402,19 @@
         if (k === 'laterMonth') st.laterWeek = '';
         save();
         if (k === 'form' || k === 'laterMonth') render();
+      });
+    });
+    document.querySelectorAll('.mv button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        moveCard(b.getAttribute('data-id'), b.getAttribute('data-mv') === 'up' ? -1 : 1);
+      });
+    });
+    document.querySelectorAll('.ordreset').forEach(function (b) {
+      b.addEventListener('click', function () {
+        delete order[b.getAttribute('data-k')];
+        saveOrder();
+        render();
+        toast('رجّعنا ترتيب الخطة للأسبوع ده.');
       });
     });
     document.querySelectorAll('.lockbtn').forEach(function (b) {
@@ -459,7 +518,9 @@
   }
 
   function selection() {
-    var cards = tab === 'summary' ? [].concat(D.cards.fb, D.cards.li, D.cards.ig) : D.cards[tab];
+    var cards = tab === 'summary'
+      ? [].concat(orderedCards('fb'), orderedCards('li'), orderedCards('ig'))
+      : orderedCards(tab);
     return cards.filter(function (c) { return passes(c, get(c.id)) && get(c.id).done; }).map(function (c) {
       var st = get(c.id);
       var when = st.time === 'same' ? 'نفس الأسبوع' : (st.time === 'later' ? ('بعدين — ' + (st.laterMonth || '؟') + ' — ' + (st.laterWeek || '؟')) : '');
