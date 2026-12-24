@@ -220,10 +220,14 @@
     var charBlock = '';
     if (tab === 'fb') {
       var chosen = cardChars(c, st);
-      charBlock = '<div class="field chars"><label>الشخصيات (اختيار متعدد)</label><div class="chips">' +
-        (D.chars.fb || []).map(function (x) {
-          return '<button type="button" class="cchip cchipchar' + (chosen.indexOf(x) > -1 ? ' on' : '') + '" data-id="' + esc(c.id) + '" data-c="' + esc(x) + '">' + esc(x) + '</button>';
-        }).join('') + '</div></div>';
+      var chips = (D.chars.fb || []).map(function (x) {
+        return '<button type="button" class="cchip cchipchar' + (chosen.indexOf(x) > -1 ? ' on' : '') + '" data-id="' + esc(c.id) + '" data-c="' + esc(x) + '">' + esc(x) + '</button>';
+      }).join('');
+      charBlock = '<div class="field chars"><label>الشخصيات (اختياري)</label>' +
+        (chosen.length
+          ? '<div class="chips">' + chips + '</div>'
+          : '<button type="button" class="addchars" data-id="' + esc(c.id) + '">+ ضيف شخصية</button><div class="chips hidden">' + chips + '</div>') +
+        '</div>';
     }
 
     var laterBlock = '';
@@ -247,6 +251,7 @@
         '<input class="chk" type="checkbox" data-id="' + esc(c.id) + '"' + (st.done ? ' checked' : '') + ' aria-label="أعمله">' +
         '<p class="ttl">' + esc(c.title) + '</p>' +
         (c.category && c.category !== 'غير مصنّف' ? '<span class="bcat">' + esc(c.category) + '</span>' : '') +
+        ((c.chars && c.chars.length) ? '<span class="bchar">بشخصية</span>' : '<span class="bnchar">بدون شخصية</span>') +
         (c.isNew ? '<span class="bnew">جديدة</span>' : '') +
         (c.needProduct ? '<span class="bprod" title="المنتج محتاج تأكيد من كتالوج كروبسا">منتج افتراضي</span>' : '') +
         (c.place && c.place !== 'office' ? '<span class="bshoot">تصوير بره</span>' : '') +
@@ -257,6 +262,7 @@
       (c.dupOf ? '<p class="dupnote">مكرر — شوف رقم <a href="#c-' + c.dupOf + '">' + c.dupOf + '</a></p>' : '') +
       '<p class="ref"><b>' + (c.refKind === 'post' ? 'المصدر (متحقق)' : (c.refKind === 'page' ? 'المصدر (صفحة متحققة)' : 'المصدر/المرجع')) + ':</b> ' + linkify(c.ref || 'الخطة') + '</p>' +
       (c.needProduct ? '<p class="prodnote">المنتج المذكور في الفكرة محتاج تأكيد من كتالوج كروبسا قبل التنفيذ.</p>' : '') +
+      (c.ourVersion ? '<div class="ourver"><div class="ovh">نسخة كروبسا — جاهزة للتنفيذ</div><div class="ovb">' + esc(c.ourVersion) + '</div></div>' : '') +
       (placeLabel(c) ? '<p class="place"><b>مكان التصوير:</b> ' + esc(placeLabel(c)) + (c.officeAlt ? ' — البديل: ' + esc(c.officeAlt) : '') + '</p>' : '') +
       plan +
       '<div class="ctrl">' +
@@ -299,6 +305,13 @@
         if (k === 'laterMonth') st.laterWeek = '';
         save();
         if (k === 'form' || k === 'laterMonth') render();
+      });
+    });
+    document.querySelectorAll('.addchars').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var box = b.parentNode.querySelector('.chips');
+        if (box) box.classList.remove('hidden');
+        b.style.display = 'none';
       });
     });
     document.querySelectorAll('.cchipchar').forEach(function (b) {
@@ -385,6 +398,7 @@
         form: st.form, series: st.series,
         place: placeLabel(c) || 'المكتب/المخزن',
         ref: c.ref || '',
+        ourVersion: c.ourVersion || '',
         chars: cardChars(c, st),
         note: st.note
       };
