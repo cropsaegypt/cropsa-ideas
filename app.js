@@ -469,6 +469,9 @@
       '<div class="meta">' + meta + '</div>' +
       (c.dupOf ? '<p class="dupnote">مكرر — شوف رقم <a href="#c-' + c.dupOf + '">' + c.dupOf + '</a></p>' : '') +
       '<p class="ref"><b>' + (c.refKind === 'post' ? 'المصدر (متحقق)' : (c.refKind === 'page' ? 'المصدر (صفحة متحققة)' : 'المصدر/المرجع')) + ':</b> ' + linkify(c.ref || 'الخطة') + '</p>' +
+      (c.refImg
+        ? '<a class="refimg" href="' + esc(c.refImg) + '" target="_blank" rel="noopener" title="دوس تشوف الصورة كاملة"><img src="' + esc(c.refImg) + '" loading="lazy" alt="صورة المرجع — فكرة ' + c.num + '"><span class="zoom">الصورة كاملة</span></a>'
+        : ((c.ref && /https?:/.test(c.ref)) ? '<p class="refph">المرجع هيظهر هنا</p>' : '')) +
       (c.needProduct ? '<p class="prodnote">المنتج المذكور في الفكرة محتاج تأكيد من كتالوج كروبسا قبل التنفيذ.</p>' : '') +
       (c.ourVersion ? '<div class="ourver"><div class="ovh">نسخة كروبسا — جاهزة للتنفيذ</div><div class="ovb">' + esc(c.ourVersion) + '</div></div>' : '') +
       (placeLabel(c) ? '<p class="place"><b>مكان التصوير:</b> ' + esc(placeLabel(c)) + (c.officeAlt ? ' — البديل: ' + esc(c.officeAlt) : '') + '</p>' : '') +
@@ -648,6 +651,7 @@
         form: st.form, series: st.series,
         place: placeLabel(c) || 'المكتب/المخزن',
         ref: c.ref || '',
+        refImg: c.refImg || '',
         ourVersion: c.ourVersion || '',
         chars: cardChars(c, st),
         note: st.note
@@ -665,7 +669,7 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
-  var PRINT_CSS = 'body{font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;background:#fff;color:#251f21;line-height:1.65;margin:0}' +
+  var PRINT_CSS = 'body{font-family:"Almarai",sans-serif;background:#fff;color:#251f21;line-height:1.65;margin:0}' +
     '.pg{padding:14mm 12mm;page-break-after:always}' +
     '.pg:last-child{page-break-after:auto}' +
     '.wk{border-bottom:2px solid #2f4a3f;padding-bottom:6px;margin:0 0 10px}' +
@@ -679,6 +683,7 @@
     '.tx{font-size:12.5px;white-space:pre-wrap;margin:0}' +
     '.ov{border:1px solid #cfe3d8;background:#f5faf7;border-radius:8px;padding:8px 10px;margin-top:2px}' +
     '.ref{font-size:10.5px;color:#666;word-break:break-all;margin:0}' +
+    '.refpic{display:block;width:100%;max-height:210px;object-fit:cover;border:1px solid #ddd;border-radius:8px;margin:6px 0 0}' +
     '.ix{display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-bottom:1px solid #eee}' +
     '@media print{.pg{padding:12mm 10mm}@page{size:A4;margin:0}}';
 
@@ -730,6 +735,7 @@
           (s.note ? '<div class="lbl">ملاحظة من الخطة</div><p class="tx">' + esc(s.note) + '</p>' : '') +
           (s.ourVersion ? '<div class="lbl">نسخة كروبسا — جاهزة للتنفيذ</div><div class="ov"><p class="tx">' + esc(s.ourVersion) + '</p></div>' : '') +
           (s.ref ? '<div class="lbl">المرجع اللي جبنا منه</div><p class="ref">' + esc(s.ref) + '</p>' : '') +
+          (s.refImg ? '<img class="refpic" src="' + esc(new URL(s.refImg, location.href.split('#')[0]).href) + '" alt="صورة المرجع">' : '') +
           '</div>';
       });
     });
