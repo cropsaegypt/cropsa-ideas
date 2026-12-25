@@ -762,8 +762,6 @@
   });
   var fc = document.getElementById('f-cat');
   if (fc) fc.addEventListener('change', function () { catFilter = fc.value; render(); });
-  var fpi = document.getElementById('f-pillar');
-  if (fpi) fpi.addEventListener('change', function () { pillarFilter = fpi.value; render(); });
   var fp = document.getElementById('f-place');
   if (fp) fp.addEventListener('change', function () { placeFilter = fp.value; render(); });
   var fm = document.getElementById('f-month');
