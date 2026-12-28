@@ -332,3 +332,19 @@ h1{font-size:19px}
 .ccdot:hover{opacity:.8}
 .ccdot.on{opacity:1;border-color:#fff;box-shadow:0 0 0 2px var(--d)}
 .mixline{font-size:11.5px;color:var(--ink2);background:#f4f7f6;border:1px solid var(--line);border-radius:10px;padding:7px 11px;margin:2px 0 8px;font-weight:700}
+
+/* ===== زرار المرجع + عارض المرجع ===== */
+.card-foot{flex-wrap:wrap}
+.openref{font:inherit;font-size:11.5px;font-weight:700;padding:7px 12px;border-radius:10px;border:1px dashed #d9c9b4;background:#fdfaf5;color:#8a6a3f;white-space:nowrap}
+.openref:hover{background:#f8f1e6}
+.openref::before{content:"🔗";margin-inline-end:5px;font-size:10px}
+.refview .ref-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px}
+.refview .ref-head b{font-size:14px;color:var(--green-deep)}
+.refkind{font-size:10.5px;font-weight:700;color:var(--amber);background:var(--amber-soft);border:1px solid #f0e2c4;border-radius:999px;padding:3px 9px}
+.ref-note{font-size:11.5px;color:var(--ink3);margin:0 0 10px}
+.ref-line{font-size:12.5px;color:var(--ink2);margin:10px 0 0;line-height:1.9;overflow-wrap:anywhere}
+.ref-line a{color:var(--green-deep);text-decoration:none;border-bottom:1px dotted var(--green-line);direction:ltr;display:inline-block;unicode-bidi:isolate;max-width:100%;overflow-wrap:anywhere}
+.ref-open{margin:12px 0 0}
+.refimg.big img{max-height:none}
+.r-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.r-note{font-size:11px;color:var(--ink3)}

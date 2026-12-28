@@ -243,9 +243,20 @@
       '</span></div>' +
       (mix ? '<p class="mixline">' + esc(mix) + '</p>' : '') + rows +
       '<p class="rfoot' + ((missing || chosen.length > MAXW) ? ' warn' : '') + '">' + reviewFoot(chosen.length, missing, lk) + '</p>' +
+      '<div class="r-actions">' +
+        '<button type="button" class="mbtn ok rdl" data-m="' + esc(month || '') + '" data-w="' + esc(week || '') + '">حمّل الأسبوع PDF</button>' +
+        '<span class="r-note">بيطلع النص الكامل + الأيام + المرجع' + (lk ? ' — الأسبوع مقفول' : '') + '</span>' +
+      '</div>' +
     '</div>';
   }
   function wireReview(root) {
+    (root || document).querySelectorAll('.rdl').forEach(function (b) {
+      if (b.getAttribute('data-wired')) return;
+      b.setAttribute('data-wired', '1');
+      b.addEventListener('click', function () {
+        exportWeekPdf(b.getAttribute('data-m'), b.getAttribute('data-w'));
+      });
+    });
     (root || document).querySelectorAll('select[data-day]').forEach(function (sel) {
       if (sel.getAttribute('data-wired')) return;
       sel.setAttribute('data-wired', '1');
@@ -977,6 +988,7 @@
       (c.dupOf ? '<p class="dupnote">مكرر — شوف رقم <a href="#c-' + c.dupOf + '">' + c.dupOf + '</a></p>' : '') +
       '<div class="card-foot">' +
         '<button type="button" class="openfull" data-id="' + esc(c.id) + '">اعرض المحتوى</button>' +
+        (hasRef(c) ? '<button type="button" class="openref" data-id="' + esc(c.id) + '" title="مرجع الفكرة">المرجع</button>' : '') +
         '<span class="mini">' + stars(c.stars) + (mini ? ' · ' + esc(mini) : '') + '</span>' +
       '</div>' +
       colorDots(c) +
@@ -1040,6 +1052,47 @@
     }
     if (!on) { setOver(k, c.id, false); unmove(k, c.id); }
     applyDone(c, on);
+  }
+
+  function refUrl(c) {
+    var m = String(c.ref || '').match(/https?:\/\/[^\s]+/);
+    return m ? m[0].replace(/[)،.]+$/, '') : '';
+  }
+  function hasRef(c) {
+    if (c.refImg) return true;
+    if (refUrl(c)) return true;
+    return c.refKind === 'post' || c.refKind === 'page';
+  }
+  function refHtml(c) {
+    var kind = c.refKind === 'post' ? 'بوست متحقق' : (c.refKind === 'page' ? 'صفحة متحققة' : 'مرجع');
+    var out = '<div class="cfull refview">' +
+      '<div class="ref-head"><b>مرجع الفكرة #' + c.num + '</b><span class="refkind">' + esc(kind) + '</span></div>' +
+      '<p class="ref-note">ده المرجع اللي الفكرة اتبنت عليه — مش محتوى البوست.</p>';
+    if (c.refImg) {
+      out += '<a class="refimg big" href="' + esc(c.refImg) + '" target="_blank" rel="noopener" title="دوس تفتح الصورة كاملة">' +
+        '<img src="' + esc(c.refImg) + '" loading="lazy" alt="مرجع الفكرة ' + c.num + '"><span class="zoom">افتح الصورة كاملة</span></a>';
+    }
+    if (c.ref) out += '<p class="ref-line"><b>المصدر:</b> ' + linkify(c.ref) + '</p>';
+    var u = refUrl(c);
+    if (u) {
+      out += '<p class="ref-open"><a class="mbtn ok" href="' + esc(u) + '" target="_blank" rel="noopener">افتح المرجع في تاب جديد</a></p>';
+    }
+    if (!c.refImg && !u) {
+      out += '<p class="ref-note">المرجع مكتوب في الخطة بس، مفيش لينك أو صورة ليه.</p>';
+    }
+    out += '</div>';
+    return out;
+  }
+  function openRef(c) {
+    var back = document.getElementById('cmodal');
+    if (!back) return;
+    var body = document.getElementById('cm-body');
+    document.getElementById('cm-ttl').textContent = 'مرجع الفكرة #' + c.num;
+    body.innerHTML = refHtml(c);
+    back.hidden = false;
+    body.scrollTop = 0;
+    document.getElementById('cm-close').onclick = function () { back.hidden = true; };
+    back.onclick = function (e) { if (e.target === back) back.hidden = true; };
   }
 
   function openCard(c) {
@@ -1198,6 +1251,12 @@
         toast('لون الكارت بقى: ' + cm.n);
       });
     });
+    root.querySelectorAll('.openref').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var c = (D.cards[tab] || []).filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
+        if (c) openRef(c);
+      });
+    });
     root.querySelectorAll('.openfull').forEach(function (b) {
       b.addEventListener('click', function () {
         var c = (D.cards[tab] || []).filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
@@ -1263,6 +1322,7 @@
           ? ('إنت دلوقتي في الأسبوع ' + next.n + ' — ' + next.week + '.')
           : 'ده آخر أسبوع في الخطة.';
         if (missingDays) msg += ' وفيه ' + missingDays + ' بوست من غير يوم — حطهم في مراجعة الأسبوع.';
+        msg += ' وتحمّل الأسبوع من زرار «حمّل الأسبوع PDF» تحت.';
         toast(msg);
       });
     });
