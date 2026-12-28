@@ -295,6 +295,10 @@
     document.querySelectorAll('#tabs a').forEach(function (a) {
       a.classList.toggle('on', a.getAttribute('data-tab') === tab);
     });
+    var actTab = document.querySelector('#tabs a.on');
+    if (actTab && actTab.scrollIntoView) {
+      try { actTab.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
+    }
     fillFilters();
     fillMonthWeek();
     if (tab === 'summary') { renderSummary(); return; }
