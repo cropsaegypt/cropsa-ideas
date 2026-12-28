@@ -8,6 +8,7 @@
   --violet:#5b5178; --violet-soft:#efecf6;
   --shadow:0 1px 2px rgba(24,40,36,.04), 0 8px 24px rgba(24,40,36,.06);
   --r:16px;
+  --wrap:1240px;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -21,18 +22,18 @@ h1,h2,h3,h4{margin:0;font-family:"Thmanyah Serif Display","Almarai",sans-serif;f
 
 /* ===== الهيدر ===== */
 .bar{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.bar-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px 8px;max-width:900px;margin:0 auto}
+.bar-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px 8px;max-width:var(--wrap);margin:0 auto}
 .brand{display:flex;align-items:center;gap:9px}
 .brand .mark{width:26px;height:26px;border-radius:9px;background:var(--green);position:relative;flex:0 0 auto}
 .brand .mark::after{content:"";position:absolute;inset:7px;border-radius:50%;background:#fff;opacity:.9}
 h1{font-size:19px}
 .prog{font-size:12.5px;color:var(--ink2);background:var(--green-soft);border-radius:999px;padding:5px 12px;white-space:nowrap}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding:0 18px 10px;max-width:900px;margin:0 auto;scrollbar-width:none}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:0 18px 10px;max-width:var(--wrap);margin:0 auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs a{flex:0 0 auto;text-decoration:none;color:var(--ink2);font-size:13.5px;font-weight:700;padding:8px 16px;border-radius:999px;border:1px solid transparent}
 .tabs a:hover{background:var(--green-soft)}
 .tabs a.on{background:var(--green);color:#fff}
-.tools{max-width:900px;margin:0 auto;padding:0 18px 14px;display:flex;flex-direction:column;gap:10px}
+.tools{max-width:var(--wrap);margin:0 auto;padding:0 18px 14px;display:flex;flex-direction:column;gap:10px}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg button{font:inherit;font-size:12.5px;font-weight:700;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink2)}
 .seg button.on{background:var(--green);border-color:var(--green);color:#fff}
@@ -46,7 +47,7 @@ h1{font-size:19px}
 .acts button.primary{background:var(--green);border-color:var(--green);color:#fff}
 
 /* ===== المحتوى ===== */
-#main{max-width:900px;margin:0 auto;padding:22px 18px 60px}
+#main{max-width:var(--wrap);margin:0 auto;padding:22px 18px 60px}
 .month{font-size:13px;font-weight:800;color:var(--green-deep);letter-spacing:.4px;margin:26px 0 8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .month:first-child{margin-top:6px}
 .goal{font-size:12.5px;color:var(--ink2);background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 13px;margin:0 0 14px;line-height:1.75}
@@ -140,7 +141,7 @@ h1{font-size:19px}
 /* التوست والفوتر */
 .toast{position:fixed;inset-inline:14px;bottom:18px;max-width:520px;margin:0 auto;background:var(--green-deep);color:#fff;border-radius:12px;padding:12px 16px;font-size:13px;opacity:0;transform:translateY(10px);transition:.22s;pointer-events:none;z-index:50;box-shadow:0 10px 30px rgba(20,40,35,.25)}
 .toast.show{opacity:1;transform:translateY(0)}
-.foot{max-width:900px;margin:0 auto;padding:0 18px 40px;color:var(--ink3);font-size:11.5px;line-height:1.9}
+.foot{max-width:var(--wrap);margin:0 auto;padding:0 18px 40px;color:var(--ink3);font-size:11.5px;line-height:1.9}
 .foot p{margin:0 0 6px}
 
 /* موبايل */
@@ -196,3 +197,60 @@ h1{font-size:19px}
 .ovmeta{display:flex;flex-wrap:wrap;gap:4px 14px;margin:10px 0 0;padding-top:8px;border-top:1px dashed var(--green-line);font-size:11.5px;color:#3c554d;line-height:1.75}
 .ovmeta b{color:var(--green-deep)}
 @media (max-width:560px){.ovmeta{font-size:11px;gap:3px 10px}}
+
+/* ===== شبكة الأفكار: ٣ كروت جنب بعض في الصف ===== */
+.wk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start;margin:0 0 4px}
+.wk-grid > .card{margin:0}
+@media (max-width:1080px){
+  .wk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  .wk-grid{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:0 2px 12px;scrollbar-width:none}
+  .wk-grid::-webkit-scrollbar{display:none}
+  .wk-grid > .card{flex:0 0 min(86vw,400px);scroll-snap-align:start}
+}
+
+/* ===== حد الأسبوع · مراجعة الأسبوع · تحميل الأسبوع ===== */
+.cnt.over{background:var(--red-soft);border-color:var(--red-line);color:var(--red)}
+.nowpill{font-size:11px;font-weight:800;color:#fff;background:var(--green);border-radius:999px;padding:4px 10px}
+.dlweek{font:inherit;font-size:11.5px;font-weight:700;padding:4px 11px;border-radius:999px;border:1px dashed var(--green-line);background:#fff;color:var(--green-deep)}
+.dlweek:hover{background:var(--green-soft)}
+.review{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 20px;box-shadow:var(--shadow)}
+.review.locked{background:var(--amber-soft);border-color:#f0e2c4}
+.review-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 6px}
+.review-head b{font-size:13.5px;color:var(--green-deep)}
+.review-head span{font-size:11.5px;color:var(--ink3)}
+.rrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid #f1f5f3}
+.rrow .rn{font-size:11.5px;color:var(--ink3);font-weight:700;min-width:36px}
+.rrow .rt{flex:1 1 200px;font-size:12.5px;font-weight:700;color:var(--ink);line-height:1.6}
+.rrow select{font:inherit;font-size:12px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);min-width:160px}
+.rrow select:disabled{background:#f4f7f6;color:var(--ink2)}
+.rfoot{font-size:11.5px;color:var(--ink2);margin:10px 0 0}
+.rfoot.warn{color:var(--red);font-weight:700}
+
+/* ===== فريق الإبداع ===== */
+.team-week{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:0 0 18px;box-shadow:var(--shadow)}
+.tw-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px}
+.tw-head b{font-size:14.5px;color:var(--green-deep)}
+.tw-head span{font-size:11.5px;color:var(--ink3)}
+.tcard{border:1px solid var(--line);border-radius:14px;padding:14px 15px;margin:0 0 12px;background:#fcfdfd}
+.tcard:last-child{margin-bottom:0}
+.tc-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tc-head .rn{font-size:11.5px;font-weight:700;color:var(--ink3);background:#f4f7f6;border-radius:8px;padding:3px 8px}
+.tc-ttl{font-size:14px;font-family:"Thmanyah Sans","Almarai",sans-serif;font-weight:700;flex:1 1 60%;line-height:1.6;margin:0}
+.daypill{font-size:11px;font-weight:800;color:var(--green-deep);background:var(--green-soft);border:1px solid var(--green-line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.tc-tags{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;color:var(--ink2);margin:0 0 10px}
+.tc-tags b{color:var(--green-deep)}
+.tblock{background:#fff;border:1px solid var(--green-line);border-radius:12px;padding:10px 12px;margin:0 0 10px}
+.tb-h{font-size:11px;font-weight:800;color:var(--green-deep);margin:0 0 4px}
+.tb-b{font-size:12.5px;line-height:1.9;color:var(--ink2);margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media (max-width:560px){
+  .review{padding:12px 13px}
+  .rrow select{min-width:0;flex:1 1 100%}
+  .team-week{padding:13px 13px}
+  .tcard{padding:12px 12px}
+}
+
+/* سطر المساعدة على الموبايل بس (الصف بيتسحب بالعرض) */
+.swipehint{display:none;font-size:11.5px;color:var(--ink3);margin:-6px 0 8px}
+@media (max-width:760px){.swipehint{display:block}}

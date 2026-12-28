@@ -5,7 +5,7 @@
   var state = load();
   var tab = (location.hash || '#fb').replace('#', '');
   var PLAT = ['fb', 'li', 'ig'];
-  if (tab !== 'summary' && tab !== 'intros' && !D.cards[tab]) tab = 'fb';
+  if (tab !== 'summary' && tab !== 'intros' && tab !== 'team' && !D.cards[tab]) tab = 'fb';
   var filter = 'all';
   var showDup = false;
   var catFilter = '';
@@ -38,6 +38,10 @@
         grp = grp.map(function (c, n) { return { c: c, r: (idx[c.id] === undefined ? 10000 + n : idx[c.id]) }; })
                  .sort(function (a, b) { return a.r - b.r; })
                  .map(function (x) { return x.c; });
+      } else if (window.CROPSA_ARRANGE) {
+        // مفيش ترتيب يدوي للأسبوع ده: نجمّع الأفكار المتشابهة جنب بعض
+        var g = window.CROPSA_ARRANGE(p, grp, cards);
+        if (g && g.length === grp.length) grp = g;
       }
       out = out.concat(grp);
     }
@@ -139,6 +143,154 @@
     return (st.chars === null || st.chars === undefined) ? (c.chars || []).slice() : st.chars;
   }
 
+  /* ===== الأسبوع: حد ٤ بوستات · الأيام · مراجعة الأسبوع · فريق الإبداع ===== */
+  var MAXW = 4;
+  var DKEY = 'cropsa-ideas-days-v1';
+  var days = loadDays();
+  function loadDays() {
+    try { return JSON.parse(localStorage.getItem(DKEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function saveDays() {
+    try { localStorage.setItem(DKEY, JSON.stringify(days)); } catch (e) {}
+  }
+  var AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  function arNum(n) { return String(n).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[+d]; }); }
+  function slug(s) { return String(s == null ? '' : s).replace(/[^0-9a-zA-Z\u0600-\u06FF]+/g, '-'); }
+  function weekKey(month, week) { return tab + '|' + (month || '') + '|' + (week || ''); }
+  function weekIsoOf(month, week) {
+    var out = '';
+    (D.cards[tab] || []).forEach(function (c) {
+      if ((c.month || '') === (month || '') && (c.week || '') === (week || '') && c.iso) {
+        if (!out || c.iso < out) out = c.iso;
+      }
+    });
+    return out;
+  }
+  function dayOptions(iso) {
+    if (!iso) return [];
+    var p = String(iso).split('-');
+    var base = Date.UTC(+p[0], (+p[1] || 1) - 1, +p[2] || 1), out = [];
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(base + i * 86400000);
+      out.push(AR_DAYS[d.getUTCDay()] + ' ' + arNum(d.getUTCDate()) + '/' + arNum(d.getUTCMonth() + 1));
+    }
+    return out;
+  }
+  function weekChosen(month, week) {
+    var k = (month || '') + '|' + (week || '');
+    return (D.cards[tab] || []).filter(function (c) {
+      return ((c.month || '') + '|' + (c.week || '')) === k && get(c.id).done;
+    });
+  }
+  function weekSeq() {
+    var out = [], seen = {};
+    (D.cards[tab] || []).forEach(function (c) {
+      var k = (c.month || '') + '|' + (c.week || '');
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push({ key: k, month: c.month || '', week: c.week || '', iso: weekIsoOf(c.month || '', c.week || ''), n: out.length + 1 });
+    });
+    return out;
+  }
+  function currentWeekKey() {
+    var seq = weekSeq();
+    for (var i = 0; i < seq.length; i++) {
+      if (seq[i].week === 'من غير ميعاد') continue;
+      if (!locks[tab + '|' + seq[i].key]) return seq[i].key;
+    }
+    return '';
+  }
+  function dayOf(c) {
+    var plat = tab;
+    if (!D.cards[plat] || !D.cards[plat].some(function (x) { return x.id === c.id; })) {
+      plat = PLAT.filter(function (p) { return (D.cards[p] || []).some(function (x) { return x.id === c.id; }); })[0] || tab;
+    }
+    return (days[plat + '|' + (c.month || '') + '|' + (c.week || '')] || {})[c.id] || '';
+  }
+  function reviewFoot(n, missing, lk) {
+    var out = 'مختار ' + n + ' من ' + MAXW;
+    if (n > MAXW) out += ' — زيادة ' + (n - MAXW) + '، شيل ' + (n - MAXW) + ' عشان تكمل';
+    else if (n < MAXW) out += ' — لسه فاضل ' + (MAXW - n) + ' في الأسبوع';
+    if (missing) out += ' · ' + missing + ' بوست من غير يوم';
+    else out += ' · كل البوستات ليها يوم';
+    return out;
+  }
+  function reviewHtml(month, week) {
+    if (!week || week === 'من غير ميعاد') return '';
+    var chosen = weekChosen(month, week);
+    if (!chosen.length) return '';
+    var wk = weekKey(month, week);
+    var lk = locks[wk];
+    var opts = dayOptions(weekIsoOf(month, week));
+    var saved = days[wk] || {};
+    var missing = chosen.filter(function (c) { return !saved[c.id]; }).length;
+    var rows = chosen.map(function (c) {
+      var v = saved[c.id] || '';
+      return '<div class="rrow">' +
+        '<span class="rn">#' + c.num + '</span>' +
+        '<span class="rt">' + esc(c.title) + '</span>' +
+        '<select data-day="' + esc(wk) + '" data-id="' + esc(c.id) + '"' + (lk ? ' disabled' : '') + ' aria-label="يوم البوست">' +
+          '<option value="">' + (opts.length ? 'اختار اليوم' : 'مفيش أيام') + '</option>' +
+          opts.map(function (d) { return '<option value="' + esc(d) + '"' + (v === d ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') +
+        '</select></div>';
+    }).join('');
+    return '<div class="review' + (lk ? ' locked' : '') + '" id="rv-' + esc(slug(wk)) + '">' +
+      '<div class="review-head"><b>مراجعة الأسبوع</b><span>' +
+        (lk ? 'الأسبوع مقفول — الأيام ثابتة. افتحه لو عايز تغيّر.' : 'حدد يوم كل بوست بنفسك — مفيش أيام بتتحدد لوحدها') +
+      '</span></div>' + rows +
+      '<p class="rfoot' + ((missing || chosen.length > MAXW) ? ' warn' : '') + '">' + reviewFoot(chosen.length, missing, lk) + '</p>' +
+    '</div>';
+  }
+  function wireReview(root) {
+    (root || document).querySelectorAll('select[data-day]').forEach(function (sel) {
+      if (sel.getAttribute('data-wired')) return;
+      sel.setAttribute('data-wired', '1');
+      sel.addEventListener('change', function () {
+        var wk = sel.getAttribute('data-day'), id = sel.getAttribute('data-id');
+        var d = days[wk] || (days[wk] = {});
+        if (sel.value) d[id] = sel.value; else delete d[id];
+        saveDays();
+        var parts = wk.split('|');
+        var chosen = weekChosen(parts[1] || '', parts[2] || '');
+        var saved = days[wk] || {};
+        var missing = chosen.filter(function (c) { return !saved[c.id]; }).length;
+        var box = sel.closest ? sel.closest('.review') : null;
+        if (box) {
+          var f = box.querySelector('.rfoot');
+          if (f) {
+            f.textContent = reviewFoot(chosen.length, missing, locks[wk]);
+            f.classList.toggle('warn', missing > 0 || chosen.length > MAXW);
+          }
+        }
+      });
+    });
+  }
+  function refreshReview(month, week) {
+    var wk = weekKey(month, week);
+    var el = document.getElementById('rv-' + slug(wk));
+    var html = reviewHtml(month, week);
+    if (!el) {
+      if (!html) return;
+      var grid = document.getElementById('wg-' + slug(wk));
+      if (!grid) {
+        var grids = document.querySelectorAll('.wk-grid');
+        grid = grids[grids.length - 1];
+      }
+      if (grid && grid.parentNode) {
+        var tmp = document.createElement('div');
+        tmp.innerHTML = html;
+        grid.parentNode.insertBefore(tmp.firstChild, grid.nextSibling);
+        wireReview(document);
+      }
+      return;
+    }
+    if (!html) { el.parentNode.removeChild(el); return; }
+    var box = document.createElement('div');
+    box.innerHTML = html;
+    el.parentNode.replaceChild(box.firstChild, el);
+    wireReview(document);
+  }
+
   function render() {
     document.querySelectorAll('#tabs a').forEach(function (a) {
       a.classList.toggle('on', a.getAttribute('data-tab') === tab);
@@ -147,6 +299,7 @@
     fillMonthWeek();
     if (tab === 'summary') { renderSummary(); return; }
     if (tab === 'intros') { renderIntros(); return; }
+    if (tab === 'team') { renderTeam(); return; }
     var cards = orderedCards(tab);
     var tw = document.querySelector('.tools');
     if (tw) tw.style.display = '';
@@ -156,30 +309,48 @@
       (hid && !showDup ? ' · ' + hid + ' مكرر مخفي' : '');
 
     var html = '';
-    var month = null, week = null;
+    var month = null, week = null, openGrid = false, curMonth = null, curWeek = null;
+    var hereKey = currentWeekKey();
+    function closeWeek() {
+      if (openGrid) { html += '</div>'; openGrid = false; }
+      if (curWeek !== null) { html += reviewHtml(curMonth, curWeek); curWeek = null; }
+    }
     cards.forEach(function (c) {
       var st = get(c.id);
       if (!passes(c, st)) return;
       if (c.month !== month) {
+        closeWeek();
         month = c.month; week = null;
         html += '<h2 class="month">' + esc(month) + '</h2>';
         if (c.monthGoal) html += '<p class="goal"><b>هدف الشهر في الخطة:</b> ' + esc(c.monthGoal) + '</p>';
       }
       if (c.week !== week) {
+        closeWeek();
         week = c.week;
-        var lk = locks[tab + '|' + (month || '') + '|' + (week || '')];
-        html += '<h3 class="week' + (lk ? ' locked' : '') + '">أسبوع ' + esc(week) + '<span class="cnt" data-cnt="week" data-w="' + esc(month + '|' + week) + '"></span>' +
-          (order[tab + '|' + (month || '') + '|' + (week || '')] ? '<button type="button" class="ordreset" data-k="' + esc(tab + '|' + (month || '') + '|' + (week || '')) + '">رجّع ترتيب الخطة</button>' : '') +
+        curMonth = month; curWeek = week;
+        var wk = weekKey(month, week);
+        var lk = locks[wk];
+        var real = !!week && week !== 'من غير ميعاد';
+        html += '<h3 class="week' + (lk ? ' locked' : '') + '">أسبوع ' + esc(week) +
+          '<span class="cnt" data-cnt="week" data-w="' + esc((month || '') + '|' + week) + '"' + (real ? ' data-cap="' + MAXW + '"' : '') + '></span>' +
+          (real && ((month || '') + '|' + week) === hereKey ? '<span class="nowpill">إنت هنا</span>' : '') +
+          (order[wk] ? '<button type="button" class="ordreset" data-k="' + esc(wk) + '">رجّع ترتيب الخطة</button>' : '') +
           (lk
-            ? '<span class="lockpill">مقفول — ' + ideaCount(lk.items.length) + '</span><button type="button" class="unlockbtn" data-lk="' + esc(tab + '|' + (month || '') + '|' + (week || '')) + '">فتح</button>'
-            : '<button type="button" class="lockbtn" data-lk="' + esc(tab + '|' + (month || '') + '|' + (week || '')) + '">اقفل الأسبوع</button>') +
+            ? '<span class="lockpill">مقفول — ' + ideaCount(lk.items.length) + '</span><button type="button" class="unlockbtn" data-lk="' + esc(wk) + '">فتح</button>'
+            : '<button type="button" class="lockbtn" data-lk="' + esc(wk) + '">اقفل الأسبوع</button>') +
+          (real ? '<button type="button" class="dlweek" data-m="' + esc(month || '') + '" data-w="' + esc(week || '') + '">تحميل الأسبوع</button>' : '') +
           '</h3>';
         if (c.weekGoal) html += '<p class="goal"><b>هدف الأسبوع في الخطة:</b> ' + esc(c.weekGoal) + '</p>';
+        if (real) html += '<p class="swipehint">٣ كروت في الصف — اسحب جوه الصف تشوف باقي أفكار الأسبوع</p>';
+        html += '<div class="wk-grid" id="wg-' + esc(slug(wk)) + '">';
+        openGrid = true;
       }
       html += cardHtml(c, st);
     });
+    closeWeek();
     document.getElementById('main').innerHTML = html || '<p class="empty">مفيش أفكار في الفلتر ده.</p>';
     wire();
+    updateCounts();
   }
 
   function fillFilters() {
@@ -268,8 +439,10 @@
     document.getElementById('prog').textContent = 'مختارة ' + cc.tot.done + ' من ' + cc.tot.all;
     document.querySelectorAll('.cnt[data-cnt="week"]').forEach(function (el) {
       var o = cc.w[el.getAttribute('data-w')] || { all: 0, done: 0 };
-      el.textContent = cntText(o);
+      var cap = el.getAttribute('data-cap');
+      el.textContent = cap ? ('مختار ' + o.done + ' من ' + cap) : cntText(o);
       el.classList.toggle('has', o.done > 0);
+      el.classList.toggle('over', !!cap && o.done > +cap);
     });
   }
   var toastT = null;
@@ -320,6 +493,96 @@
         get(el.getAttribute('data-id')).done = el.checked;
         save();
         renderIntros();
+      });
+    });
+  }
+
+  var BRIEFS = {};
+  function renderTeam() {
+    var tw = document.querySelector('.tools');
+    if (tw) tw.style.display = 'none';
+    var NAMES = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام' };
+    var blocks = [], total = 0;
+    PLAT.forEach(function (p) {
+      var seq = [];
+      (D.cards[p] || []).forEach(function (c) {
+        var k = (c.month || '') + '|' + (c.week || '');
+        if (seq.indexOf(k) < 0) seq.push(k);
+      });
+      seq.forEach(function (k) {
+        var lk = locks[p + '|' + k];
+        if (!lk) return;
+        var parts = k.split('|');
+        var saved = days[p + '|' + k] || {};
+        var items = lk.items.map(function (it) {
+          return (D.cards[p] || []).filter(function (c) { return c.id === it.id; })[0] || it;
+        }).filter(function (c) { return c && c.num; });
+        if (!items.length) return;
+        blocks.push({ plat: p, week: parts[1] || '', lk: lk, items: items, saved: saved });
+        total += items.length;
+      });
+    });
+    document.getElementById('prog').textContent = total ? (ideaCount(total) + ' جاهزة لفريق التنفيذ') : 'لسه مفيش مشروع مقفول';
+
+    var html = '<h2 class="month">فريق الإبداع</h2>' +
+      '<p class="goal">كل أسبوع بتقفله بيوصل هنا جاهز للتفيذ: <b>وصف الصورة/الفيديو</b>، و<b>الشكل والمكان والشخصيات</b>، و<b>السكريبت — النص الجاهز للنشر</b>، واليوم اللي حددته في مراجعة الأسبوع. زرار «انسخ البريف» بياخد كل حاجة مع بعض.</p>';
+
+    if (!blocks.length) {
+      html += '<p class="empty">لسه مفيش مشروع مقفول.<br>من تاب المنصة: اختار لحد ' + MAXW +
+        ' بوستات في الأسبوع، حدد الأيام في «مراجعة الأسبوع»، وبعدين دوس «اقفل الأسبوع» — وهتلاقي المشروع هنا.</p>';
+    }
+
+    blocks.forEach(function (b) {
+      html += '<section class="team-week">' +
+        '<div class="tw-head"><b>' + esc(NAMES[b.plat] || b.plat) + ' — أسبوع ' + esc(b.week) + '</b>' +
+        '<span>' + ideaCount(b.items.length) + ' · اتقفل ' + esc(String(b.lk.at || '').slice(0, 10)) + '</span></div>';
+      b.items.forEach(function (c) {
+        var day = b.saved[c.id] || 'من غير يوم';
+        var chars = (c.chars && c.chars.length) ? c.chars.join('، ') : 'بدون شخصية';
+        var vis = [c.exec, c.idea].filter(Boolean).join('\n');
+        var brief = '#' + c.num + ' ' + c.title + '\n' +
+          'الشكل: ' + (c.recFmt || c.fmt || '—') + '\n' +
+          'المكان: ' + (placeLabel(c) || 'المكتب/المخزن') + '\n' +
+          'الشخصيات: ' + chars + '\n' +
+          'اليوم: ' + day + '\n' +
+          (vis ? 'وصف التنفيذ: ' + vis + '\n' : '') +
+          (c.hook ? 'الهوك: ' + c.hook + '\n' : '') +
+          (c.ourVersion ? '\nالسكريبت:\n' + c.ourVersion + '\n' : '') +
+          (c.note ? '\nملاحظة: ' + c.note : '');
+        BRIEFS[c.id] = brief;
+        html += '<article class="tcard">' +
+          '<div class="tc-head"><span class="rn">#' + c.num + '</span>' +
+            '<h3 class="tc-ttl">' + esc(c.title) + '</h3>' +
+            '<span class="daypill">' + esc(day) + '</span></div>' +
+          '<div class="tc-tags">' +
+            '<span><b>الشكل:</b> ' + esc(c.recFmt || c.fmt || '—') + '</span>' +
+            '<span><b>المكان:</b> ' + esc(placeLabel(c) || 'المكتب/المخزن') + '</span>' +
+            '<span><b>الشخصيات:</b> ' + esc(chars) + '</span>' +
+          '</div>' +
+          (vis ? '<div class="tblock"><div class="tb-h">وصف الصورة/الفيديو</div><p class="tb-b">' + esc(vis) + '</p></div>' : '') +
+          (c.ourVersion ? '<div class="tblock"><div class="tb-h">السكريبت / النص الجاهز للنشر</div><p class="tb-b">' + esc(c.ourVersion) + '</p></div>' : '') +
+          (c.note ? '<p class="ref"><b>ملاحظة:</b> ' + esc(c.note) + '</p>' : '') +
+          '<button type="button" class="copybtn tcopy" data-briefid="' + esc(c.id) + '">انسخ البريف كله</button>' +
+        '</article>';
+      });
+      html += '</section>';
+    });
+
+    document.getElementById('main').innerHTML = html;
+    document.querySelectorAll('.tcopy').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var txt = BRIEFS[b.getAttribute('data-briefid')] || '';
+        if (!txt) return;
+        function done() { b.textContent = 'اتنسخ ✓'; setTimeout(function () { b.textContent = 'انسخ البريف كله'; }, 1800); }
+        function fallback() {
+          var ta = document.createElement('textarea');
+          ta.value = txt; ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.focus(); ta.select();
+          try { document.execCommand('copy'); done(); } catch (e) { toast('مش قادر ينسخ — اختار النص بإيدك'); }
+          ta.remove();
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback);
+        else fallback();
       });
     });
   }
@@ -524,13 +787,23 @@
     document.querySelectorAll('.chk').forEach(function (el) {
       el.addEventListener('change', function () {
         var id = el.getAttribute('data-id');
+        var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+        if (el.checked && c && c.iso) {
+          var already = weekChosen(c.month || '', c.week || '');
+          if (already.length >= MAXW) {
+            el.checked = false;
+            toast('الأسبوع بياخد ' + MAXW + ' بوستات بس — إنت اخترت ' + (already.length + 1) +
+              '. الزيادة: #' + c.num + ' «' + c.title + '» — شيل واحدة من الـ' + MAXW + ' الأول.');
+            return;
+          }
+        }
         get(id).done = el.checked;
         save();
         if (filter !== 'all') { render(); return; }
         var card = el.closest('.card');
         if (card) card.classList.toggle('done', el.checked);
         updateCounts();
-        var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+        if (c) refreshReview(c.month || '', c.week || '');
         if (c) {
           var o = counts().w[(c.month || '') + '|' + (c.week || 'من غير ميعاد')] || { all: 0, done: 0 };
           toast(postsLine(o.done, c.week || 'من غير ميعاد'));
@@ -567,10 +840,25 @@
         var cards = (D.cards[tab] || []).filter(function (c) { return (c.month || '') === parts[1] && (c.week || '') === parts[2]; });
         var picked = cards.filter(function (c) { return get(c.id).done; });
         if (!picked.length) { toast('مفيش أفكار مختارة في الأسبوع ده — علّم على اللي عايزه الأول.'); return; }
+        if (picked.length > MAXW) {
+          toast('الأسبوع بياخد ' + MAXW + ' بوستات بس — عندك ' + picked.length + '. شيل ' + (picked.length - MAXW) + ' الأول.');
+          return;
+        }
         locks[key] = { at: new Date().toISOString(), items: picked.map(function (c) { return { id: c.id, num: c.num, title: c.title }; }) };
         saveLocks();
+        var seq = weekSeq(), n = 0, next = null;
+        seq.forEach(function (w, i) {
+          if (w.key === parts[1] + '|' + parts[2]) { n = w.n; next = seq[i + 1] || null; }
+        });
+        var savedDays = days[key] || {};
+        var missingDays = picked.filter(function (c) { return !savedDays[c.id]; }).length;
         render();
-        toast('اتقفل الأسبوع: ' + picked.length + ' فكرة في الكليب بورد.');
+        var msg = 'قفلت الأسبوع ' + n + ' — ' + ideaCount(picked.length) + '. ';
+        msg += (next && next.week !== 'من غير ميعاد')
+          ? ('إنت دلوقتي في الأسبوع ' + next.n + ' — ' + next.week + '.')
+          : 'ده آخر أسبوع في الخطة.';
+        if (missingDays) msg += ' وفيه ' + missingDays + ' بوست من غير يوم — حطهم في مراجعة الأسبوع.';
+        toast(msg);
       });
     });
     document.querySelectorAll('.unlockbtn').forEach(function (b) {
@@ -658,6 +946,12 @@
         save();
       });
     });
+    wireReview(document);
+    document.querySelectorAll('.dlweek').forEach(function (b) {
+      b.addEventListener('click', function () {
+        exportWeekPdf(b.getAttribute('data-m'), b.getAttribute('data-w'));
+      });
+    });
   }
 
   function pdfItems(list) {
@@ -665,7 +959,7 @@
       var st = get(c.id);
       var when = st.time === 'same' ? 'نفس الأسبوع' : (st.time === 'later' ? ('بعدين — ' + (st.laterMonth || '؟') + ' — ' + (st.laterWeek || '؟')) : '');
       return {
-        num: c.num, title: c.title, month: c.month, week: c.week, date: c.date, iso: c.iso || '',
+        num: c.num, title: c.title, month: c.month, week: c.week, date: c.date, iso: c.iso || '', day: dayOf(c),
         stars: c.stars || 0, idea: c.idea || '', exec: c.exec || '', hook: c.hook || '',
         type: st.type || c.types.join(' / '),
         category: c.category || '',
@@ -773,9 +1067,35 @@
       usedAll = true;
     }
     if (!sel.length) { alert('مفيش أفكار في الفلتر الحالي.'); return; }
+    var label = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام', summary: 'كل المنصات' }[tab] || 'كل المنصات';
+    buildPdf(sel, { label: label, usedAll: usedAll });
+  }
+
+  // تحميل أسبوع لوحده — نفس شكل الـPDF بتاع الخطة، بس للأسبوع ده بس
+  function exportWeekPdf(month, week) {
+    var items = weekChosen(month, week);
+    if (!items.length) {
+      toast('اختار بوستات الأسبوع ده الأول (لحد ' + MAXW + ') وبعدين حمّله.');
+      return;
+    }
+    var saved = days[weekKey(month, week)] || {};
+    var opts = dayOptions(weekIsoOf(month, week));
+    items = items.slice().sort(function (a, b) {
+      var x = opts.indexOf(saved[a.id]), y = opts.indexOf(saved[b.id]);
+      if (x < 0) x = 99;
+      if (y < 0) y = 99;
+      return x - y || a.num - b.num;
+    });
+    var label = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام' }[tab] || '';
+    buildPdf(pdfItems(items), { label: label, weekOnly: week });
+  }
+
+  function buildPdf(sel, opts) {
+    opts = opts || {};
+    var usedAll = !!opts.usedAll;
     var w = window.open('', '_blank');
     if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة وحاول تاني.'); return; }
-    var label = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام', summary: 'كل المنصات' }[tab];
+    var label = opts.label || { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام', summary: 'كل المنصات' }[tab] || 'كل المنصات';
 
     var groups = [], gmap = {};
     sel.forEach(function (s) {
@@ -794,7 +1114,7 @@
 
     var total = sel.length;
     var dated = groups.filter(function (g) { return g.week !== 'من غير ميعاد'; }).length;
-    var cover = '<div class="cov"><h1>خطة المحتوى — ' + esc(label) + '</h1>' +
+    var cover = '<div class="cov"><h1>خطة المحتوى — ' + esc(label) + (opts.weekOnly ? ' — أسبوع ' + esc(opts.weekOnly) : '') + '</h1>' +
       '<p class="sub">' + ideaCount(total) + (usedAll ? ' (كل اللي في الفلتر)' : ' (المختارة بس)') + ' · ' + dated + ' أسبوع' +
       ' · الأسابيع من 29 ديسمبر 2026</p>' +
       '<h2 style="font-size:15px;margin:0 0 6px">الفهرس بالأسبوع</h2>' +
@@ -814,6 +1134,7 @@
           '<h2>' + esc(s.title) + '</h2>' +
           '<div class="tags">' +
             '<span><b>التاريخ:</b> ' + esc(s.date || '—') + '</span>' +
+            (s.day ? '<span><b>اليوم:</b> ' + esc(s.day) + '</span>' : '') +
             '<span><b>التصنيف:</b> ' + esc(s.category || 'غير مصنّف') + '</span>' +
             '<span><b>الشكل:</b> ' + esc(s.recFmt || s.form || '—') + (s.series ? ' (' + esc(s.series) + ')' : '') + '</span>' +
             '<span><b>المكان:</b> ' + esc(s.place) + '</span>' +
@@ -874,7 +1195,7 @@
   document.getElementById('export-pdf').addEventListener('click', exportPdf);
   window.addEventListener('hashchange', function () {
     var h = (location.hash || '#fb').replace('#', '');
-    if ((D.cards[h] || h === 'summary') && h !== tab) { tab = h; render(); }
+    if ((D.cards[h] || h === 'summary' || h === 'intros' || h === 'team') && h !== tab) { tab = h; render(); }
   });
 
   render();
