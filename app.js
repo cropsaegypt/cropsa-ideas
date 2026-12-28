@@ -473,7 +473,13 @@
         ? '<a class="refimg" href="' + esc(c.refImg) + '" target="_blank" rel="noopener" title="دوس تشوف الصورة كاملة"><img src="' + esc(c.refImg) + '" loading="lazy" alt="صورة المرجع — فكرة ' + c.num + '"><span class="zoom">الصورة كاملة</span></a>'
         : ((c.ref && /https?:/.test(c.ref)) ? '<p class="refph">المرجع هيظهر هنا</p>' : '')) +
       (c.needProduct ? '<p class="prodnote">المنتج المذكور في الفكرة محتاج تأكيد من كتالوج كروبسا قبل التنفيذ.</p>' : '') +
-      (c.ourVersion ? '<div class="ourver"><div class="ovh">نسخة كروبسا — جاهزة للتنفيذ</div><div class="ovb">' + esc(c.ourVersion) + '</div></div>' : '') +
+      (c.ourVersion ? '<div class="ourver"><div class="ovh"><span>النص الجاهز للنشر — اتجاه أ</span><button type="button" class="copybtn" data-copy="' + esc(c.id) + '">انسخ النص</button></div><div class="ovb">' + esc(c.ourVersion) + '</div>' +
+        ((c.recFmt || c.recChar || c.recWhy || c.recAlt) ? '<div class="ovmeta">' +
+          (c.recFmt ? '<span><b>الشكل المرشّح:</b> ' + esc(c.recFmt) + '</span>' : '') +
+          (c.recChar ? '<span><b>الشخصية:</b> ' + esc(c.recChar) + '</span>' : '') +
+          (c.recWhy ? '<span><b>ليه:</b> ' + esc(c.recWhy) + '</span>' : '') +
+          (c.recAlt ? '<span><b>بديل:</b> ' + esc(c.recAlt) + '</span>' : '') +
+        '</div>' : '') + '</div>' : '') +
       (placeLabel(c) ? '<p class="place"><b>مكان التصوير:</b> ' + esc(placeLabel(c)) + (c.officeAlt ? ' — البديل: ' + esc(c.officeAlt) : '') + '</p>' : '') +
       plan +
       '<div class="ctrl">' +
@@ -496,6 +502,25 @@
   }
 
   function wire() {
+    document.querySelectorAll('.copybtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-copy');
+        var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+        if (!c || !c.ourVersion) return;
+        var txt = c.ourVersion;
+        function done() { b.textContent = 'اتنسخ ✓'; setTimeout(function () { b.textContent = 'انسخ النص'; }, 1800); }
+        function fallback() {
+          var ta = document.createElement('textarea');
+          ta.value = txt; ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.focus(); ta.select();
+          try { document.execCommand('copy'); done(); } catch (e) { toast('مش قادر ينسخ — اختار النص بإيدك'); }
+          ta.remove();
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(done, fallback);
+        } else fallback();
+      });
+    });
     document.querySelectorAll('.chk').forEach(function (el) {
       el.addEventListener('change', function () {
         var id = el.getAttribute('data-id');
@@ -635,15 +660,12 @@
     });
   }
 
-  function selection() {
-    var cards = tab === 'summary'
-      ? [].concat(orderedCards('fb'), orderedCards('li'), orderedCards('ig'))
-      : orderedCards(tab);
-    return cards.filter(function (c) { return passes(c, get(c.id)) && get(c.id).done; }).map(function (c) {
+  function pdfItems(list) {
+    return list.map(function (c) {
       var st = get(c.id);
       var when = st.time === 'same' ? 'نفس الأسبوع' : (st.time === 'later' ? ('بعدين — ' + (st.laterMonth || '؟') + ' — ' + (st.laterWeek || '؟')) : '');
       return {
-        num: c.num, title: c.title, month: c.month, week: c.week, date: c.date,
+        num: c.num, title: c.title, month: c.month, week: c.week, date: c.date, iso: c.iso || '',
         stars: c.stars || 0, idea: c.idea || '', exec: c.exec || '', hook: c.hook || '',
         type: st.type || c.types.join(' / '),
         category: c.category || '',
@@ -653,10 +675,21 @@
         ref: c.ref || '',
         refImg: c.refImg || '',
         ourVersion: c.ourVersion || '',
+        recFmt: c.recFmt || '', recWhy: c.recWhy || '', recAlt: c.recAlt || '', recChar: c.recChar || '',
         chars: cardChars(c, st),
         note: st.note
       };
     });
+  }
+
+  function viewCards() {
+    return tab === 'summary'
+      ? [].concat(orderedCards('fb'), orderedCards('li'), orderedCards('ig'))
+      : orderedCards(tab);
+  }
+
+  function selection() {
+    return pdfItems(viewCards().filter(function (c) { return passes(c, get(c.id)) && get(c.id).done; }));
   }
 
   function exportJson() {
@@ -670,77 +703,108 @@
   }
 
   var PRINT_CSS = 'body{font-family:"Almarai",sans-serif;background:#fff;color:#251f21;line-height:1.65;margin:0}' +
-    '.pg{padding:14mm 12mm;page-break-after:always}' +
-    '.pg:last-child{page-break-after:auto}' +
-    '.wk{border-bottom:2px solid #2f4a3f;padding-bottom:6px;margin:0 0 10px}' +
-    '.wk b{font-size:15px}.wk span{font-size:11px;color:#666;margin-inline-start:8px}' +
+    '.cov{padding:16mm 14mm;page-break-after:always}' +
+    '.wksec{padding:12mm 11mm;page-break-before:always}' +
+    '.cd{page-break-inside:avoid;break-inside:avoid;padding:0 0 12px;margin:0 0 14px;border-bottom:1px solid #ececec}' +
+    '.cd:last-child{border-bottom:none}' +
+    '.cov h1{font-size:26px;margin:0 0 6px}' +
+    '.cov .sub{font-size:13px;color:#555;margin:0 0 18px}' +
+    '.wk{border-bottom:2px solid #2f4a3f;padding-bottom:6px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px}' +
+    '.wk b{font-size:17px}.wk span{font-size:11px;color:#666}' +
     '.no{font-size:11px;color:#2f4a3f;font-weight:700;margin:0 0 2px}' +
-    'h2{font-size:17px;margin:0 0 6px;line-height:1.45}' +
-    '.tags{font-size:11px;color:#444;margin:0 0 8px;background:#f6f4f2;border-radius:6px;padding:6px 8px}' +
+    'h2{font-size:16px;margin:0 0 6px;line-height:1.45}' +
+    '.tags{font-size:10.5px;color:#444;margin:0 0 8px;background:#f6f4f2;border-radius:6px;padding:6px 8px}' +
     '.tags span{margin-inline-end:10px;white-space:nowrap}' +
-    '.st{color:#a3202a;font-size:13px;letter-spacing:1px}' +
-    '.lbl{font-size:11.5px;font-weight:700;color:#2f4a3f;margin:9px 0 2px}' +
-    '.tx{font-size:12.5px;white-space:pre-wrap;margin:0}' +
+    '.st{color:#a3202a;font-size:12px;letter-spacing:1px}' +
+    '.lbl{font-size:11px;font-weight:700;color:#2f4a3f;margin:8px 0 2px}' +
+    '.tx{font-size:12px;white-space:pre-wrap;margin:0}' +
     '.ov{border:1px solid #cfe3d8;background:#f5faf7;border-radius:8px;padding:8px 10px;margin-top:2px}' +
-    '.ref{font-size:10.5px;color:#666;word-break:break-all;margin:0}' +
-    '.refpic{display:block;width:100%;max-height:210px;object-fit:cover;border:1px solid #ddd;border-radius:8px;margin:6px 0 0}' +
+    '.ov .tx{font-size:12.5px;line-height:1.85}' +
+    '.ovm{font-size:10.5px;color:#3c554d;margin:5px 0 0}' +
+    '.ref{font-size:10px;color:#666;word-break:break-all;margin:0}' +
+    '.refpic{display:block;width:100%;max-height:190px;object-fit:cover;border:1px solid #ddd;border-radius:8px;margin:6px 0 0}' +
     '.ix{display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-bottom:1px solid #eee}' +
-    '@media print{.pg{padding:12mm 10mm}@page{size:A4;margin:0}}';
+    '@media print{.cov{padding:14mm 12mm}.wksec{padding:10mm 9mm}@page{size:A4;margin:0}}';
 
   function starTxt(n) {
     n = Math.max(0, Math.min(5, n || 0));
     return '★'.repeat(n) + '☆'.repeat(5 - n);
   }
 
+  function dOnly(x) { return String(x || '').split(' — ')[0]; }
+
   function exportPdf() {
     var sel = selection();
-    if (!sel.length) { alert('مفيش أفكار مختارة في الفلتر الحالي. علّم على «أعمله» الأول أو غيّر الفلتر.'); return; }
+    var usedAll = false;
+    if (!sel.length) {
+      sel = pdfItems(viewCards().filter(function (c) { return passes(c, get(c.id)); }));
+      usedAll = true;
+    }
+    if (!sel.length) { alert('مفيش أفكار في الفلتر الحالي.'); return; }
     var w = window.open('', '_blank');
     if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة وحاول تاني.'); return; }
     var label = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام', summary: 'كل المنصات' }[tab];
+
     var groups = [], gmap = {};
     sel.forEach(function (s) {
-      var k = (s.month || '') + '|' + (s.week || '');
-      if (!gmap[k]) { gmap[k] = { month: s.month, week: s.week, items: [] }; groups.push(gmap[k]); }
+      var k = s.week || 'من غير ميعاد';
+      if (!gmap[k]) { gmap[k] = { week: k, iso: s.iso || '9999-12-31', items: [] }; groups.push(gmap[k]); }
+      if (s.iso && s.iso < gmap[k].iso) gmap[k].iso = s.iso;
       gmap[k].items.push(s);
     });
-    var pages = '', total = 0;
-    if (groups.length > 1) {
-      var idxRows = groups.map(function (g) {
-        return '<div class="ix"><span>أسبوع ' + esc(g.week || 'من غير ميعاد') + '</span><span>' + g.items.length + ' بوست</span></div>';
-      }).join('');
-      var mLabel = groups[0].month === groups[groups.length - 1].month ? groups[0].month : (groups[0].month + ' → ' + groups[groups.length - 1].month);
-      pages += '<div class="pg"><h1 style="font-size:20px;margin:0 0 4px">فهرس — ' + esc(mLabel || '') + '</h1>' +
-        '<p style="font-size:12px;color:#666;margin:0 0 12px">' + groups.length + ' أسبوع · ' + sel.length + ' بوست · ' + label + '</p>' +
-        idxRows + '</div>';
-    }
+    groups.sort(function (a, b) { return a.iso < b.iso ? -1 : (a.iso > b.iso ? 1 : 0); });
     groups.forEach(function (g) {
-      g.items.forEach(function (s, i) {
-        total++;
-        pages += '<div class="pg">' +
-          (i === 0 ? '<div class="wk"><b>أسبوع ' + esc(g.week || 'من غير ميعاد') + '</b><span>' + esc(g.month || '') + ' — ' + g.items.length + ' فكرة</span></div>' : '') +
-          '<p class="no">بوست ' + (i + 1) + ' جوه الأسبوع · فكرة رقم ' + s.num + ' في المنصة</p>' +
+      g.items.sort(function (a, b) {
+        var x = a.iso || '9999-12-31', y = b.iso || '9999-12-31';
+        return x < y ? -1 : (x > y ? 1 : (a.num - b.num));
+      });
+    });
+
+    var total = sel.length;
+    var dated = groups.filter(function (g) { return g.week !== 'من غير ميعاد'; }).length;
+    var cover = '<div class="cov"><h1>خطة المحتوى — ' + esc(label) + '</h1>' +
+      '<p class="sub">' + ideaCount(total) + (usedAll ? ' (كل اللي في الفلتر)' : ' (المختارة بس)') + ' · ' + dated + ' أسبوع' +
+      ' · الأسابيع من 29 ديسمبر 2026</p>' +
+      '<h2 style="font-size:15px;margin:0 0 6px">الفهرس بالأسبوع</h2>' +
+      groups.map(function (g) {
+        var first = g.items[0], last = g.items[g.items.length - 1];
+        var range = g.week === 'من غير ميعاد' ? 'من غير ميعاد' : (dOnly(first.date) + (last.date && last.date !== first.date ? ' → ' + dOnly(last.date) : ''));
+        return '<div class="ix"><span>أسبوع ' + esc(g.week) + '</span><span>' + esc(range) + ' · ' + ideaCount(g.items.length) + '</span></div>';
+      }).join('') + '</div>';
+
+    var pages = '';
+    groups.forEach(function (g) {
+      var head = '<div class="wk"><b>أسبوع ' + esc(g.week || 'من غير ميعاد') + '</b><span>' + ideaCount(g.items.length) +
+        (g.week === 'من غير ميعاد' ? '' : ' · ' + esc(dOnly(g.items[0].date)) + (g.items.length > 1 ? ' → ' + esc(dOnly(g.items[g.items.length - 1].date)) : '')) + '</span></div>';
+      var cardsHtml = g.items.map(function (s, i) {
+        return '<div class="cd">' +
+          '<p class="no">' + (g.week === 'من غير ميعاد' ? '' : 'بوست ' + (i + 1) + ' في الأسبوع · ') + 'فكرة رقم ' + s.num + ' في المنصة</p>' +
           '<h2>' + esc(s.title) + '</h2>' +
           '<div class="tags">' +
+            '<span><b>التاريخ:</b> ' + esc(s.date || '—') + '</span>' +
             '<span><b>التصنيف:</b> ' + esc(s.category || 'غير مصنّف') + '</span>' +
-            '<span><b>الشكل:</b> ' + esc(s.form || '—') + (s.series ? ' (' + esc(s.series) + ')' : '') + '</span>' +
-            '<span><b>التوقيت:</b> ' + esc(s.timing || '—') + '</span>' +
+            '<span><b>الشكل:</b> ' + esc(s.recFmt || s.form || '—') + (s.series ? ' (' + esc(s.series) + ')' : '') + '</span>' +
             '<span><b>المكان:</b> ' + esc(s.place) + '</span>' +
             '<span><b>الشخصيات:</b> ' + ((s.chars && s.chars.length) ? esc(s.chars.join('، ')) : 'بدون شخصية') + '</span>' +
             '<span><b>التقييم:</b> <span class="st">' + starTxt(s.stars) + '</span></span>' +
           '</div>' +
+          (s.ourVersion ? '<div class="lbl">النص الجاهز للنشر — اتجاه أ</div><div class="ov"><p class="tx">' + esc(s.ourVersion) + '</p></div>' : '') +
+          ((s.recChar || s.recWhy || s.recAlt) ? '<p class="ovm">' +
+            (s.recChar ? '<b>الشخصية:</b> ' + esc(s.recChar) + ' · ' : '') +
+            (s.recWhy ? '<b>ليه:</b> ' + esc(s.recWhy) + ' · ' : '') +
+            (s.recAlt ? '<b>بديل:</b> ' + esc(s.recAlt) : '') + '</p>' : '') +
           (s.idea ? '<div class="lbl">الفكرة</div><p class="tx">' + esc(s.idea) + '</p>' : '') +
           (s.exec ? '<div class="lbl">التنفيذ</div><p class="tx">' + esc(s.exec) + '</p>' : '') +
-          (s.hook ? '<div class="lbl">الهوك/النص من الخطة</div><p class="tx">' + esc(s.hook) + '</p>' : '') +
-          (s.note ? '<div class="lbl">ملاحظة من الخطة</div><p class="tx">' + esc(s.note) + '</p>' : '') +
-          (s.ourVersion ? '<div class="lbl">نسخة كروبسا — جاهزة للتنفيذ</div><div class="ov"><p class="tx">' + esc(s.ourVersion) + '</p></div>' : '') +
-          (s.ref ? '<div class="lbl">المرجع اللي جبنا منه</div><p class="ref">' + esc(s.ref) + '</p>' : '') +
+          (s.hook ? '<div class="lbl">النص الأصلي من الخطة</div><p class="tx">' + esc(s.hook) + '</p>' : '') +
+          (s.note ? '<div class="lbl">ملاحظة</div><p class="tx">' + esc(s.note) + '</p>' : '') +
+          (s.ref ? '<div class="lbl">المرجع</div><p class="ref">' + esc(s.ref) + '</p>' : '') +
           (s.refImg ? '<img class="refpic" src="' + esc(new URL(s.refImg, location.href.split('#')[0]).href) + '" alt="صورة المرجع">' : '') +
           '</div>';
-      });
+      }).join('');
+      pages += '<div class="wksec">' + head + cardsHtml + '</div>';
     });
     w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>خطة ' + label + ' — ' + total + ' فكرة</title>' +
-      '<style>' + PRINT_CSS + '</style></head><body>' + pages +
+      '<style>' + PRINT_CSS + '</style></head><body>' + cover + pages +
       '<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>');
     w.document.close();
   }
