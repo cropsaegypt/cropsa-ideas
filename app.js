@@ -708,9 +708,15 @@
   var PRINT_AR_RANGE = 'U+0600-06FF,U+0750-077F,U+08A0-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC';
   var PRINT_LAT_RANGE = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
 
+  // إيموجي ملونة جوه الـPDF: نسخة مقصوصة من Twemoji (COLR) فيها الإيموجي اللي في الكروت بس،
+  // عشان ما تعتمدش على وجود خط إيموجي على جهاز اللي بيطبع.
+  var PRINT_EMOJI_RANGE = 'U+200D,U+203C,U+2049,U+20E3,U+2122,U+2139,U+2194-21AA,U+231A-231B,U+2328,U+23CF,U+23E9-23F3,U+23F8-23FA,U+24C2,U+25AA-25AB,U+25B6,U+25C0,U+25FB-25FE,U+2600-27BF,U+2934-2935,U+2B05-2B07,U+2B1B-2B1C,U+2B50,U+2B55,U+3030,U+303D,U+3297,U+3299,U+FE0F,U+1F000-1F0FF,U+1F10D-1F10F,U+1F12F,U+1F16C-1F171,U+1F17E-1F17F,U+1F18E,U+1F191-1F19A,U+1F1E6-1F1FF,U+1F201-1F202,U+1F21A,U+1F22F,U+1F232-1F23A,U+1F250-1F251,U+1F300-1F321,U+1F324-1F393,U+1F396-1F397,U+1F399-1F39B,U+1F39E-1F3F0,U+1F3F3-1F3F5,U+1F3F7-1F4FD,U+1F4FF-1F53D,U+1F549-1F54E,U+1F550-1F567,U+1F56F-1F570,U+1F573-1F57A,U+1F587,U+1F58A-1F58D,U+1F590,U+1F595-1F596,U+1F5A4-1F5A5,U+1F5A8,U+1F5B1-1F5B2,U+1F5BC,U+1F5C2-1F5C4,U+1F5D1-1F5D3,U+1F5DC-1F5DE,U+1F5E1,U+1F5E3,U+1F5E8,U+1F5EF,U+1F5F3,U+1F5FA-1F64F,U+1F680-1F6C5,U+1F6CB-1F6D2,U+1F6D5-1F6D7,U+1F6DC-1F6DF,U+1F6E0-1F6E5,U+1F6E9,U+1F6EB-1F6EC,U+1F6F0,U+1F6F3-1F6FC,U+1F7E0-1F7EB,U+1F7F0,U+1F90C-1F93A,U+1F93C-1F945,U+1F947-1F9FF,U+1FA70-1FAFF';
+
   function printFontCss() {
     var base = new URL('fonts/', location.href.split('#')[0]).href;
-    return PRINT_FONT_WEIGHTS.map(function (w) {
+    return '@font-face{font-family:"CropsaEmoji";font-style:normal;font-weight:400;font-display:block;' +
+        'src:url("' + base + 'cropsa-emoji.woff2") format("woff2");unicode-range:' + PRINT_EMOJI_RANGE + '}' +
+      PRINT_FONT_WEIGHTS.map(function (w) {
       return '@font-face{font-family:"Almarai";font-style:normal;font-weight:' + w + ';font-display:block;' +
         'src:url("' + base + 'almarai-' + w + '-arabic.woff2") format("woff2");unicode-range:' + PRINT_AR_RANGE + '}' +
         '@font-face{font-family:"Almarai";font-style:normal;font-weight:' + w + ';font-display:block;' +
@@ -723,11 +729,12 @@
     'var done=false;function go(){if(done)return;done=true;setTimeout(function(){window.print()},80)}' +
     'var jobs=[];' +
     'if(document.fonts&&document.fonts.load){["400","700"].forEach(function(w){try{jobs.push(document.fonts.load(w+" 16px Almarai","أبجدهوزحطيكلمنسعفصقرشتثخذضظغ 0123456789"))}catch(e){}})}' +
+      'try{jobs.push(document.fonts.load("16px CropsaEmoji","\uD83D\uDCE6\uD83D\uDCF1\uD83D\uDC47\u2744\uFE0F\uD83E\uDDFE"))}catch(e){}' +
     'Array.prototype.forEach.call(document.images,function(im){if(!im.complete){jobs.push(new Promise(function(res){im.onload=im.onerror=res}))}});' +
     'Promise.all(jobs).then(function(){return document.fonts&&document.fonts.ready?document.fonts.ready:null}).then(go,go);' +
     'setTimeout(go,4000)}<\/script>';
 
-  var PRINT_CSS = 'body{font-family:"Almarai","Noto Naskh Arabic","Segoe UI",Tahoma,"Noto Sans Arabic","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;background:#fff;color:#251f21;line-height:1.65;margin:0}' +
+  var PRINT_CSS = 'body{font-family:"Almarai","CropsaEmoji","Noto Naskh Arabic","Segoe UI",Tahoma,"Noto Sans Arabic","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;background:#fff;color:#251f21;line-height:1.65;margin:0}' +
     '.cov{padding:16mm 14mm;page-break-after:always}' +
     '.wksec{padding:12mm 11mm;page-break-before:always}' +
     '.cd{page-break-inside:avoid;break-inside:avoid;padding:0 0 12px;margin:0 0 14px;border-bottom:1px solid #ececec}' +
