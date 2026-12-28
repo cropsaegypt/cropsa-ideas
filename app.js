@@ -702,7 +702,32 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
-  var PRINT_CSS = 'body{font-family:"Almarai",sans-serif;background:#fff;color:#251f21;line-height:1.65;margin:0}' +
+  // خطوط الطباعة: نفس ملفات Almarai اللي الموقع بيستخدمها، بتتحمّل جوه صفحة الـPDF نفسها
+  // عشان الـPDF ما يعتمدش على الخطوط المتسطّبة على جهاز اللي بيطبع (لو الجهاز مالوش خط عربي سليم النص بيتلخبط).
+  var PRINT_FONT_WEIGHTS = ['400', '700'];
+  var PRINT_AR_RANGE = 'U+0600-06FF,U+0750-077F,U+08A0-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC';
+  var PRINT_LAT_RANGE = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
+
+  function printFontCss() {
+    var base = new URL('fonts/', location.href.split('#')[0]).href;
+    return PRINT_FONT_WEIGHTS.map(function (w) {
+      return '@font-face{font-family:"Almarai";font-style:normal;font-weight:' + w + ';font-display:block;' +
+        'src:url("' + base + 'almarai-' + w + '-arabic.woff2") format("woff2");unicode-range:' + PRINT_AR_RANGE + '}' +
+        '@font-face{font-family:"Almarai";font-style:normal;font-weight:' + w + ';font-display:block;' +
+        'src:url("' + base + 'almarai-' + w + '-latin.woff2") format("woff2");unicode-range:' + PRINT_LAT_RANGE + '}';
+    }).join('');
+  }
+
+  // استنى الخطوط والصور تتحمّل قبل الطباعة، عشان الـPDF ما يطلعش بخط بديل أو صور ناقصة.
+  var PRINT_BOOT = '<script>window.onload=function(){' +
+    'var done=false;function go(){if(done)return;done=true;setTimeout(function(){window.print()},80)}' +
+    'var jobs=[];' +
+    'if(document.fonts&&document.fonts.load){["400","700"].forEach(function(w){try{jobs.push(document.fonts.load(w+" 16px Almarai","أبجدهوزحطيكلمنسعفصقرشتثخذضظغ 0123456789"))}catch(e){}})}' +
+    'Array.prototype.forEach.call(document.images,function(im){if(!im.complete){jobs.push(new Promise(function(res){im.onload=im.onerror=res}))}});' +
+    'Promise.all(jobs).then(function(){return document.fonts&&document.fonts.ready?document.fonts.ready:null}).then(go,go);' +
+    'setTimeout(go,4000)}<\/script>';
+
+  var PRINT_CSS = 'body{font-family:"Almarai","Noto Naskh Arabic","Segoe UI",Tahoma,"Noto Sans Arabic","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;background:#fff;color:#251f21;line-height:1.65;margin:0}' +
     '.cov{padding:16mm 14mm;page-break-after:always}' +
     '.wksec{padding:12mm 11mm;page-break-before:always}' +
     '.cd{page-break-inside:avoid;break-inside:avoid;padding:0 0 12px;margin:0 0 14px;border-bottom:1px solid #ececec}' +
@@ -804,8 +829,8 @@
       pages += '<div class="wksec">' + head + cardsHtml + '</div>';
     });
     w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>خطة ' + label + ' — ' + total + ' فكرة</title>' +
-      '<style>' + PRINT_CSS + '</style></head><body>' + cover + pages +
-      '<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>');
+      '<style>' + printFontCss() + PRINT_CSS + '</style></head><body>' + cover + pages +
+      PRINT_BOOT + '</body></html>');
     w.document.close();
   }
 
