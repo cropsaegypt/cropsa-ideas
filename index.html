@@ -52,6 +52,28 @@
 <main id="main" aria-live="polite"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<div class="modal-back" id="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="m-ttl">
+    <h3 class="m-ttl" id="m-ttl"></h3>
+    <p class="m-txt" id="m-txt"></p>
+    <div class="m-body" id="m-body"></div>
+    <div class="m-acts">
+      <button type="button" class="mbtn ok" id="m-ok"></button>
+      <button type="button" class="mbtn no" id="m-no"></button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-back cmodal-back" id="cmodal" hidden>
+  <div class="cpanel" role="dialog" aria-modal="true" aria-labelledby="cm-ttl">
+    <div class="cpanel-head">
+      <b id="cm-ttl">المحتوى</b>
+      <button type="button" class="cm-close" id="cm-close" aria-label="اقفل">×</button>
+    </div>
+    <div class="cpanel-body" id="cm-body"></div>
+  </div>
+</div>
+
 <footer class="foot">
   <p>علّم ✓ على أي كارت تعتمده — الاختيار بيتحفظ على الجهاز ده تلقائيًا (localStorage). مفيش حاجة بتترفع على أي سيرفر.</p>
   <p>زر «تصدير PDF» بيطلّع الخطة مقسّمة بالأسبوع: صفحة فهرس، وبعدها كل أسبوع لوحده بالكروت بتاعته (المختارة، ولو مفيش حاجة مختارة بيطلّع كل اللي في الفلتر).</p>

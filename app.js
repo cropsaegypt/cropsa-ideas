@@ -178,14 +178,15 @@
   }
   function weekChosen(month, week) {
     var k = (month || '') + '|' + (week || '');
+    var mv = moved[tab + '|' + k] || {};
     return (D.cards[tab] || []).filter(function (c) {
-      return ((c.month || '') + '|' + (c.week || '')) === k && get(c.id).done;
+      return ((c.month || '') + '|' + (c.week || '')) === k && get(c.id).done && !mv[c.id];
     });
   }
   function weekSeq() {
     var out = [], seen = {};
     (D.cards[tab] || []).forEach(function (c) {
-      var k = (c.month || '') + '|' + (c.week || '');
+      var k = weekKey(c.month || '', c.week || '');
       if (seen[k]) return;
       seen[k] = 1;
       out.push({ key: k, month: c.month || '', week: c.week || '', iso: weekIsoOf(c.month || '', c.week || ''), n: out.length + 1 });
@@ -196,7 +197,7 @@
     var seq = weekSeq();
     for (var i = 0; i < seq.length; i++) {
       if (seq[i].week === 'من غير ميعاد') continue;
-      if (!locks[tab + '|' + seq[i].key]) return seq[i].key;
+      if (!locks[seq[i].key]) return seq[i].key;
     }
     return '';
   }
@@ -208,9 +209,10 @@
     return (days[plat + '|' + (c.month || '') + '|' + (c.week || '')] || {})[c.id] || '';
   }
   function reviewFoot(n, missing, lk) {
-    var out = 'مختار ' + n + ' من ' + MAXW;
-    if (n > MAXW) out += ' — زيادة ' + (n - MAXW) + '، شيل ' + (n - MAXW) + ' عشان تكمل';
-    else if (n < MAXW) out += ' — لسه فاضل ' + (MAXW - n) + ' في الأسبوع';
+    var out;
+    if (n >= MAXW) out = 'خلاص، خلصت الأربعة بتوع الأسبوع ده.';
+    else out = 'مختار ' + n + ' من ' + MAXW + ' — لسه فاضل ' + (MAXW - n) + ' في الأسبوع';
+    if (n > MAXW) out += ' (+' + (n - MAXW) + ' على مسؤوليتك)';
     if (missing) out += ' · ' + missing + ' بوست من غير يوم';
     else out += ' · كل البوستات ليها يوم';
     return out;
@@ -234,10 +236,12 @@
           opts.map(function (d) { return '<option value="' + esc(d) + '"' + (v === d ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') +
         '</select></div>';
     }).join('');
+    var mix = mixLine(chosen);
     return '<div class="review' + (lk ? ' locked' : '') + '" id="rv-' + esc(slug(wk)) + '">' +
       '<div class="review-head"><b>مراجعة الأسبوع</b><span>' +
         (lk ? 'الأسبوع مقفول — الأيام ثابتة. افتحه لو عايز تغيّر.' : 'حدد يوم كل بوست بنفسك — مفيش أيام بتتحدد لوحدها') +
-      '</span></div>' + rows +
+      '</span></div>' +
+      (mix ? '<p class="mixline">' + esc(mix) + '</p>' : '') + rows +
       '<p class="rfoot' + ((missing || chosen.length > MAXW) ? ' warn' : '') + '">' + reviewFoot(chosen.length, missing, lk) + '</p>' +
     '</div>';
   }
@@ -291,6 +295,172 @@
     wireReview(document);
   }
 
+  /* ===== أسبوع واحد في الشاشة · تجاوز الحد · تغيير الميعاد ===== */
+  var VKEY = 'cropsa-ideas-view-v1';
+  var views = loadViews();
+  function loadViews() { try { return JSON.parse(localStorage.getItem(VKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function saveViews() { try { localStorage.setItem(VKEY, JSON.stringify(views)); } catch (e) {} }
+  var OVKEY = 'cropsa-ideas-over-v1';
+  var overs = loadOvers();
+  function loadOvers() { try { return JSON.parse(localStorage.getItem(OVKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function saveOvers() { try { localStorage.setItem(OVKEY, JSON.stringify(overs)); } catch (e) {} }
+  function setOver(key, id, on) {
+    var o = overs[key] || (overs[key] = {});
+    if (on) o[id] = new Date().toISOString();
+    else { delete o[id]; if (!Object.keys(o).length) delete overs[key]; }
+    saveOvers();
+  }
+  var MVKEY = 'cropsa-ideas-moved-v1';
+  var moved = loadMoved();
+  function loadMoved() { try { return JSON.parse(localStorage.getItem(MVKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function saveMoved() { try { localStorage.setItem(MVKEY, JSON.stringify(moved)); } catch (e) {} }
+  function setMoved(key, id, date) { var m = moved[key] || (moved[key] = {}); m[id] = date; saveMoved(); }
+  function unmove(key, id) {
+    if (!moved[key]) return;
+    delete moved[key][id];
+    if (!Object.keys(moved[key]).length) delete moved[key];
+    saveMoved();
+  }
+  function isMovedP(plat, c) { return !!((moved[plat + '|' + (c.month || '') + '|' + (c.week || '')] || {})[c.id]); }
+  function isMoved(c) { return isMovedP(tab, c); }
+  function movedDate(c) { return (moved[tab + '|' + (c.month || '') + '|' + (c.week || '')] || {})[c.id] || ''; }
+  function fmtIso(iso) {
+    if (!iso) return '';
+    var p = String(iso).split('-');
+    var d = new Date(Date.UTC(+p[0], (+p[1] || 1) - 1, +p[2] || 1));
+    return AR_DAYS[d.getUTCDay()] + ' ' + arNum(d.getUTCDate()) + '/' + arNum(d.getUTCMonth() + 1) + '/' + p[0];
+  }
+  function resolveWeek(seq) {
+    if (!seq.length) return null;
+    var pick = null;
+    if (weekFilter) {
+      pick = seq.filter(function (w) { return w.week === weekFilter && (!monthFilter || w.month === monthFilter); })[0] || null;
+    }
+    if (!pick && views[tab]) pick = seq.filter(function (w) { return w.key === views[tab]; })[0] || null;
+    if (!pick && monthFilter) pick = seq.filter(function (w) { return w.month === monthFilter; })[0] || null;
+    if (!pick) pick = seq.filter(function (w) { return w.week !== 'من غير ميعاد'; })[0] || seq[0];
+    return pick;
+  }
+  function gotoWeek(key) {
+    var seq = weekSeq();
+    var w = seq.filter(function (x) { return x.key === key; })[0];
+    if (!w) return;
+    views[tab] = key;
+    saveViews();
+    weekFilter = '';
+    monthFilter = w.month;
+    render();
+    window.scrollTo(0, 0);
+  }
+  function weekNav(seq, cur) {
+    var i = seq.indexOf(cur), prev = seq[i - 1], next = seq[i + 1];
+    var here = currentWeekKey();
+    return '<div class="wk-nav">' +
+      '<button type="button" class="navbtn" data-nav="' + (prev ? esc(prev.key) : '') + '"' + (prev ? '' : ' disabled') + '>‹ الأسبوع السابق</button>' +
+      '<div class="wk-nav-mid"><b>الأسبوع ' + cur.n + ' من ' + seq.length + '</b><span>' + esc(cur.month) + '</span>' +
+        (here && cur.key !== here ? '<button type="button" class="navhere" data-nav="' + esc(here) + '">روح للأسبوع الحالي</button>' : '') +
+      '</div>' +
+      '<button type="button" class="navbtn" data-nav="' + (next ? esc(next.key) : '') + '"' + (next ? '' : ' disabled') + '>الأسبوع اللي بعده ›</button>' +
+    '</div>';
+  }
+  function movedHtml(month, week) {
+    if (!week || week === 'من غير ميعاد') return '';
+    var mv = moved[weekKey(month, week)] || {};
+    var ids = Object.keys(mv);
+    if (!ids.length) return '';
+    var rows = ids.map(function (id) {
+      var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+      if (!c) return '';
+      return '<div class="rrow"><span class="rn">#' + c.num + '</span>' +
+        '<span class="rt">' + esc(c.title) + '</span>' +
+        '<span class="daypill alt">' + esc(fmtIso(mv[id])) + '</span>' +
+        '<button type="button" class="unmove" data-id="' + esc(id) + '">رجّعها للأسبوع</button></div>';
+    }).join('');
+    return '<div class="review moved"><div class="review-head"><b>مجدولة في ميعاد تاني</b><span>اتنقلت من الأسبوع ده — مش محسوبة في الـ' + MAXW + '</span></div>' + rows + '</div>';
+  }
+  function openModal(o) {
+    var back = document.getElementById('modal');
+    if (!back) return;
+    document.getElementById('m-ttl').textContent = o.title || '';
+    document.getElementById('m-txt').textContent = o.text || '';
+    var body = document.getElementById('m-body');
+    body.innerHTML = o.body || '';
+    var ok = document.getElementById('m-ok'), no = document.getElementById('m-no');
+    ok.textContent = o.ok || 'تمام';
+    no.textContent = o.no || 'إلغاء';
+    function close() { back.hidden = true; ok.onclick = null; no.onclick = null; back.onclick = null; }
+    ok.onclick = function () { var r = o.onOk ? o.onOk(body) : true; if (r !== false) close(); };
+    no.onclick = function () { if (o.onNo) o.onNo(); close(); };
+    back.onclick = function (e) { if (e.target === back) close(); };
+    back.hidden = false;
+    if (o.after) o.after(body);
+  }
+  function applyDone(c, on, full) {
+    get(c.id).done = on;
+    save();
+    if (full || filter !== 'all') { render(); return; }
+    var el = document.getElementById('c-' + c.num);
+    if (el) el.classList.toggle('done', on);
+    var cb = el ? el.querySelector('.chk') : null;
+    if (cb) cb.checked = on;
+    updateCounts();
+    refreshReview(c.month || '', c.week || '');
+    var n = weekChosen(c.month || '', c.week || '').length;
+    if (on && n === MAXW) { toast('خلاص، خلصت الأربعة بتوع الأسبوع ده.'); return; }
+    var o = counts().w[((c.month || '') + '|' + (c.week || 'من غير ميعاد'))] || { all: 0, done: 0 };
+    toast(postsLine(o.done, c.week || 'من غير ميعاد'));
+  }
+  function askOverride(c) {
+    var k = weekKey(c.month || '', c.week || '');
+    openModal({
+      title: 'ده الخامس في الأسبوع — على مسؤوليتك؟',
+      text: '#' + c.num + ' «' + c.title + '» هيبقى الخامس في أسبوع ' + c.week + '. الأسبوع مفروض ياخد ' + MAXW + ' بوستات بس.',
+      ok: 'أيوه، على مسؤوليتي',
+      no: 'لأ، أشيله',
+      onOk: function () {
+        setOver(k, c.id, true);
+        applyDone(c, true, true);
+        toast('اتسجل على مسؤوليتك — بقى عندك ' + weekChosen(c.month || '', c.week || '').length + ' في الأسبوع ده.');
+      }
+    });
+  }
+  function askReschedule(c) {
+    var k = weekKey(c.month || '', c.week || '');
+    var seq = weekSeq(), myIdx = -1;
+    seq.forEach(function (w, i) { if (w.key === k) myIdx = i; });
+    var chips = seq.slice(myIdx + 1).filter(function (w) { return w.week !== 'من غير ميعاد' && w.iso; }).slice(0, 12)
+      .map(function (w) { return '<button type="button" class="wkchip" data-d="' + esc(w.iso) + '">أسبوع ' + esc(w.week) + '</button>'; }).join('');
+    openModal({
+      title: 'إيه رأيك نغيّر الميعاد؟',
+      text: 'أسبوع ' + c.week + ' اتملى. اختار ميعاد تاني لفكرة #' + c.num + ' «' + c.title + '» — يوم من أسبوع تاني، أو تاريخ محدد.',
+      body: '<div class="dpick"><label for="m-date">التاريخ الجديد</label><input type="date" id="m-date"></div>' +
+            (chips ? '<div class="wkchips">' + chips + '</div>' : ''),
+      ok: 'سجّلها في الميعاد ده',
+      no: 'إلغاء',
+      after: function (body) {
+        var inp = body.querySelector('#m-date');
+        body.querySelectorAll('.wkchip').forEach(function (b) {
+          b.addEventListener('click', function () {
+            if (inp) inp.value = b.getAttribute('data-d');
+            body.querySelectorAll('.wkchip').forEach(function (x) { x.classList.toggle('on', x === b); });
+          });
+        });
+        if (inp && inp.focus) inp.focus();
+      },
+      onOk: function (body) {
+        var inp = body.querySelector('#m-date');
+        var v = inp ? inp.value : '';
+        if (!v) { toast('اختار تاريخ الأول.'); return false; }
+        setMoved(k, c.id, v);
+        setOver(k, c.id, false);
+        get(c.id).done = true;
+        save();
+        render();
+        toast('اتسجلت في ' + fmtIso(v) + ' — وشيلناها من عدّاد أسبوع ' + c.week + '.');
+      }
+    });
+  }
+
   function render() {
     document.querySelectorAll('#tabs a').forEach(function (a) {
       a.classList.toggle('on', a.getAttribute('data-tab') === tab);
@@ -304,55 +474,57 @@
     if (tab === 'summary') { renderSummary(); return; }
     if (tab === 'intros') { renderIntros(); return; }
     if (tab === 'team') { renderTeam(); return; }
-    var cards = orderedCards(tab);
+    var all = orderedCards(tab);
     var tw = document.querySelector('.tools');
     if (tw) tw.style.display = '';
-    var picked = cards.filter(function (c) { return get(c.id).done; }).length;
-    var hid = cards.filter(function (c) { return c.dupOf; }).length;
-    document.getElementById('prog').textContent = 'مختارة ' + picked + ' من ' + cards.length +
+    var picked = all.filter(function (c) { return get(c.id).done && !isMoved(c); }).length;
+    var hid = all.filter(function (c) { return c.dupOf; }).length;
+    document.getElementById('prog').textContent = 'مختارة ' + picked + ' من ' + all.length +
       (hid && !showDup ? ' · ' + hid + ' مكرر مخفي' : '');
 
-    var html = '';
-    var month = null, week = null, openGrid = false, curMonth = null, curWeek = null;
-    var hereKey = currentWeekKey();
-    function closeWeek() {
-      if (openGrid) { html += '</div>'; openGrid = false; }
-      if (curWeek !== null) { html += reviewHtml(curMonth, curWeek); curWeek = null; }
+    var seq = weekSeq();
+    var cur = resolveWeek(seq);
+    if (!cur) {
+      document.getElementById('main').innerHTML = '<p class="empty">مفيش أسابيع في الفلتر ده.</p>';
+      return;
     }
-    cards.forEach(function (c) {
-      var st = get(c.id);
-      if (!passes(c, st)) return;
-      if (c.month !== month) {
-        closeWeek();
-        month = c.month; week = null;
-        html += '<h2 class="month">' + esc(month) + '</h2>';
-        if (c.monthGoal) html += '<p class="goal"><b>هدف الشهر في الخطة:</b> ' + esc(c.monthGoal) + '</p>';
-      }
-      if (c.week !== week) {
-        closeWeek();
-        week = c.week;
-        curMonth = month; curWeek = week;
-        var wk = weekKey(month, week);
-        var lk = locks[wk];
-        var real = !!week && week !== 'من غير ميعاد';
-        html += '<h3 class="week' + (lk ? ' locked' : '') + '">أسبوع ' + esc(week) +
-          '<span class="cnt" data-cnt="week" data-w="' + esc((month || '') + '|' + week) + '"' + (real ? ' data-cap="' + MAXW + '"' : '') + '></span>' +
-          (real && ((month || '') + '|' + week) === hereKey ? '<span class="nowpill">إنت هنا</span>' : '') +
-          (order[wk] ? '<button type="button" class="ordreset" data-k="' + esc(wk) + '">رجّع ترتيب الخطة</button>' : '') +
-          (lk
-            ? '<span class="lockpill">مقفول — ' + ideaCount(lk.items.length) + '</span><button type="button" class="unlockbtn" data-lk="' + esc(wk) + '">فتح</button>'
-            : '<button type="button" class="lockbtn" data-lk="' + esc(wk) + '">اقفل الأسبوع</button>') +
-          (real ? '<button type="button" class="dlweek" data-m="' + esc(month || '') + '" data-w="' + esc(week || '') + '">تحميل الأسبوع</button>' : '') +
-          '</h3>';
-        if (c.weekGoal) html += '<p class="goal"><b>هدف الأسبوع في الخطة:</b> ' + esc(c.weekGoal) + '</p>';
-        if (real) html += '<p class="swipehint">٣ كروت في الصف — اسحب جوه الصف تشوف باقي أفكار الأسبوع</p>';
-        html += '<div class="wk-grid" id="wg-' + esc(slug(wk)) + '">';
-        openGrid = true;
-      }
-      html += cardHtml(c, st);
+    var hereKey = currentWeekKey();
+    var real = !!cur.week && cur.week !== 'من غير ميعاد';
+    var lk = locks[cur.key];
+    var monthGoal = '', weekGoal = '';
+    (D.cards[tab] || []).forEach(function (c) {
+      if ((c.month || '') !== cur.month) return;
+      if (!monthGoal && c.monthGoal) monthGoal = c.monthGoal;
+      if (!weekGoal && (c.week || '') === cur.week && c.weekGoal) weekGoal = c.weekGoal;
     });
-    closeWeek();
-    document.getElementById('main').innerHTML = html || '<p class="empty">مفيش أفكار في الفلتر ده.</p>';
+
+    var html = weekNav(seq, cur);
+    html += '<h2 class="month">' + esc(cur.month) + '</h2>';
+    if (monthGoal) html += '<p class="goal"><b>هدف الشهر في الخطة:</b> ' + esc(monthGoal) + '</p>';
+    html += '<h3 class="week' + (lk ? ' locked' : '') + '">' + (real ? 'أسبوع ' + esc(cur.week) : 'أفكار من غير ميعاد') +
+      '<span class="cnt" data-cnt="week" data-w="' + esc(cur.month + '|' + cur.week) + '"' + (real ? ' data-cap="' + MAXW + '"' : '') + '></span>' +
+      (real && (cur.month + '|' + cur.week) === hereKey ? '<span class="nowpill">إنت هنا</span>' : '') +
+      (order[cur.key] ? '<button type="button" class="ordreset" data-k="' + esc(cur.key) + '">رجّع ترتيب الخطة</button>' : '') +
+      (real
+        ? (lk
+            ? '<span class="lockpill">مقفول — ' + ideaCount(lk.items.length) + '</span><button type="button" class="unlockbtn" data-lk="' + esc(cur.key) + '">فتح</button>'
+            : '<button type="button" class="lockbtn" data-lk="' + esc(cur.key) + '">اقفل الأسبوع</button>')
+        : '') +
+      (real ? '<button type="button" class="dlweek" data-m="' + esc(cur.month) + '" data-w="' + esc(cur.week) + '">تحميل الأسبوع</button>' : '') +
+      '</h3>';
+    if (weekGoal) html += '<p class="goal"><b>هدف الأسبوع في الخطة:</b> ' + esc(weekGoal) + '</p>';
+    if (real) html += '<p class="swipehint">٣ كروت في الصف — اسحب جوه الصف تشوف باقي أفكار الأسبوع</p>';
+
+    var shown = all.filter(function (c) {
+      return (c.month || '') === cur.month && (c.week || '') === cur.week && passes(c, get(c.id));
+    });
+    if (!shown.length) html += '<p class="empty">مفيش أفكار في الفلتر ده جوه الأسبوع.</p>';
+    else html += '<div class="wk-grid" id="wg-' + esc(slug(cur.key)) + '">' +
+      shown.map(function (c) { return cardHtml(c, get(c.id)); }).join('') + '</div>';
+
+    html += reviewHtml(cur.month, cur.week);
+    html += movedHtml(cur.month, cur.week);
+    document.getElementById('main').innerHTML = html;
     wire();
     updateCounts();
   }
@@ -423,7 +595,7 @@
       m[mk] = m[mk] || { all: 0, done: 0, shoot: 0 };
       w[k].all++; m[mk].all++;
       if (c.place && c.place !== 'office') { w[k].shoot++; m[mk].shoot++; tot.shoot++; }
-      if (get(c.id).done) { w[k].done++; m[mk].done++; tot.done++; }
+      if (get(c.id).done && !isMovedP(plat, c)) { w[k].done++; m[mk].done++; tot.done++; }
     });
     return { w: w, m: m, tot: tot };
   }
@@ -521,15 +693,19 @@
         var items = lk.items.map(function (it) {
           return (D.cards[p] || []).filter(function (c) { return c.id === it.id; })[0] || it;
         }).filter(function (c) { return c && c.num; });
-        if (!items.length) return;
-        blocks.push({ plat: p, week: parts[1] || '', lk: lk, items: items, saved: saved });
-        total += items.length;
+        var movedItems = (lk.moved || []).map(function (it) {
+          var c = (D.cards[p] || []).filter(function (x) { return x.id === it.id; })[0];
+          return c ? { c: c, movedTo: it.movedTo } : null;
+        }).filter(Boolean);
+        if (!items.length && !movedItems.length) return;
+        blocks.push({ plat: p, week: parts[1] || '', lk: lk, items: items, saved: saved, movedItems: movedItems });
+        total += items.length + movedItems.length;
       });
     });
     document.getElementById('prog').textContent = total ? (ideaCount(total) + ' جاهزة لفريق التنفيذ') : 'لسه مفيش مشروع مقفول';
 
     var html = '<h2 class="month">فريق الإبداع</h2>' +
-      '<p class="goal">كل أسبوع بتقفله بيوصل هنا جاهز للتفيذ: <b>وصف الصورة/الفيديو</b>، و<b>الشكل والمكان والشخصيات</b>، و<b>السكريبت — النص الجاهز للنشر</b>، واليوم اللي حددته في مراجعة الأسبوع. زرار «انسخ البريف» بياخد كل حاجة مع بعض.</p>';
+      '<p class="goal">كل أسبوع بتقفله بيوصل هنا جاهز للتنفيذ: <b>وصف الصورة/الفيديو</b>، و<b>الشكل والمكان والشخصيات</b>، و<b>السكريبت — النص الجاهز للنشر</b>، واليوم اللي حددته في مراجعة الأسبوع. زرار «انسخ البريف» بياخد كل حاجة مع بعض.</p>';
 
     if (!blocks.length) {
       html += '<p class="empty">لسه مفيش مشروع مقفول.<br>من تاب المنصة: اختار لحد ' + MAXW +
@@ -539,36 +715,9 @@
     blocks.forEach(function (b) {
       html += '<section class="team-week">' +
         '<div class="tw-head"><b>' + esc(NAMES[b.plat] || b.plat) + ' — أسبوع ' + esc(b.week) + '</b>' +
-        '<span>' + ideaCount(b.items.length) + ' · اتقفل ' + esc(String(b.lk.at || '').slice(0, 10)) + '</span></div>';
-      b.items.forEach(function (c) {
-        var day = b.saved[c.id] || 'من غير يوم';
-        var chars = (c.chars && c.chars.length) ? c.chars.join('، ') : 'بدون شخصية';
-        var vis = [c.exec, c.idea].filter(Boolean).join('\n');
-        var brief = '#' + c.num + ' ' + c.title + '\n' +
-          'الشكل: ' + (c.recFmt || c.fmt || '—') + '\n' +
-          'المكان: ' + (placeLabel(c) || 'المكتب/المخزن') + '\n' +
-          'الشخصيات: ' + chars + '\n' +
-          'اليوم: ' + day + '\n' +
-          (vis ? 'وصف التنفيذ: ' + vis + '\n' : '') +
-          (c.hook ? 'الهوك: ' + c.hook + '\n' : '') +
-          (c.ourVersion ? '\nالسكريبت:\n' + c.ourVersion + '\n' : '') +
-          (c.note ? '\nملاحظة: ' + c.note : '');
-        BRIEFS[c.id] = brief;
-        html += '<article class="tcard">' +
-          '<div class="tc-head"><span class="rn">#' + c.num + '</span>' +
-            '<h3 class="tc-ttl">' + esc(c.title) + '</h3>' +
-            '<span class="daypill">' + esc(day) + '</span></div>' +
-          '<div class="tc-tags">' +
-            '<span><b>الشكل:</b> ' + esc(c.recFmt || c.fmt || '—') + '</span>' +
-            '<span><b>المكان:</b> ' + esc(placeLabel(c) || 'المكتب/المخزن') + '</span>' +
-            '<span><b>الشخصيات:</b> ' + esc(chars) + '</span>' +
-          '</div>' +
-          (vis ? '<div class="tblock"><div class="tb-h">وصف الصورة/الفيديو</div><p class="tb-b">' + esc(vis) + '</p></div>' : '') +
-          (c.ourVersion ? '<div class="tblock"><div class="tb-h">السكريبت / النص الجاهز للنشر</div><p class="tb-b">' + esc(c.ourVersion) + '</p></div>' : '') +
-          (c.note ? '<p class="ref"><b>ملاحظة:</b> ' + esc(c.note) + '</p>' : '') +
-          '<button type="button" class="copybtn tcopy" data-briefid="' + esc(c.id) + '">انسخ البريف كله</button>' +
-        '</article>';
-      });
+        '<span>' + ideaCount(b.items.length + (b.movedItems || []).length) + ' · اتقفل ' + esc(String(b.lk.at || '').slice(0, 10)) + '</span></div>';
+      b.items.forEach(function (c) { html += teamCardHtml(c, b.saved[c.id] || 'من غير يوم', false); });
+      (b.movedItems || []).forEach(function (m) { html += teamCardHtml(m.c, fmtIso(m.movedTo), true); });
       html += '</section>';
     });
 
@@ -589,6 +738,36 @@
         else fallback();
       });
     });
+  }
+
+  function teamCardHtml(c, day, alt) {
+    var chars = (c.chars && c.chars.length) ? c.chars.join('، ') : 'بدون شخصية';
+    var vis = [c.exec, c.idea].filter(Boolean).join('\n');
+    var brief = '#' + c.num + ' ' + c.title + '\n' +
+      'الشكل: ' + (c.recFmt || c.fmt || '—') + '\n' +
+      'المكان: ' + (placeLabel(c) || 'المكتب/المخزن') + '\n' +
+      'الشخصيات: ' + chars + '\n' +
+      'اليوم: ' + day + '\n' +
+      (vis ? 'وصف التنفيذ: ' + vis + '\n' : '') +
+      (c.hook ? 'الهوك: ' + c.hook + '\n' : '') +
+      (c.ourVersion ? '\nالسكريبت:\n' + c.ourVersion + '\n' : '') +
+      (c.note ? '\nملاحظة: ' + c.note : '');
+    BRIEFS[c.id] = brief;
+    return '<article class="tcard' + (alt ? ' alt' : '') + '">' +
+      '<div class="tc-head"><span class="rn">#' + c.num + '</span>' +
+        '<h3 class="tc-ttl">' + esc(c.title) + '</h3>' +
+        '<span class="daypill' + (alt ? ' alt' : '') + '">' + esc(day) + '</span></div>' +
+      '<div class="tc-tags">' +
+        '<span><b>الشكل:</b> ' + esc(c.recFmt || c.fmt || '—') + '</span>' +
+        '<span><b>المكان:</b> ' + esc(placeLabel(c) || 'المكتب/المخزن') + '</span>' +
+        '<span><b>الشخصيات:</b> ' + esc(chars) + '</span>' +
+        (alt ? '<span><b>ميعاد تاني</b> — اتنقلت من أسبوعها</span>' : '') +
+      '</div>' +
+      (vis ? '<div class="tblock"><div class="tb-h">وصف الصورة/الفيديو</div><p class="tb-b">' + esc(vis) + '</p></div>' : '') +
+      (c.ourVersion ? '<div class="tblock"><div class="tb-h">السكريبت / النص الجاهز للنشر</div><p class="tb-b">' + esc(c.ourVersion) + '</p></div>' : '') +
+      (c.note ? '<p class="ref"><b>ملاحظة:</b> ' + esc(c.note) + '</p>' : '') +
+      '<button type="button" class="copybtn tcopy" data-briefid="' + esc(c.id) + '">انسخ البريف كله</button>' +
+    '</article>';
   }
 
   function renderSummary() {
@@ -655,7 +834,55 @@
     document.getElementById('main').innerHTML = html;
   }
   function mokey(k) { return k == null ? '' : k; }
-  function cardHtml(c, st) {
+  /* ===== ألوان الكروت حسب النوع (وفادي يغيّرها بنفسه) ===== */
+  var CKEY = 'cropsa-ideas-color-v1';
+  var colors = loadColors();
+  function loadColors() { try { return JSON.parse(localStorage.getItem(CKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function saveColors() { try { localStorage.setItem(CKEY, JSON.stringify(colors)); } catch (e) {} }
+  var COLORS = [
+    { k: 'service', n: 'خدمات', one: 'خدمة', c: '#2c786c', s: '#eaf3f0', cats: ['خدمة'], types: ['خدمات', 'شراكة'] },
+    { k: 'sell', n: 'بيع وعروض', one: 'بيع/عرض', c: '#b8791f', s: '#fbf4e6', cats: ['عرض', 'بضاعة/منتج'], types: ['بيع', 'عرض الجمعة', 'بضاعة/منتج'] },
+    { k: 'learn', n: 'تعليمي وتشخيص', one: 'تعليمي/تشخيص', c: '#5b5178', s: '#efecf6', cats: ['تعليمي/تشخيص'], types: ['تعليمي', 'عيادة'] },
+    { k: 'person', n: 'شخصيات', one: 'شخصية', c: '#a8443f', s: '#fbeeed', cats: ['تعريف بشخصية'], types: ['تعريف', 'فريق'] },
+    { k: 'trust', n: 'ثقة وكواليس', one: 'ثقة/كواليس', c: '#2f6f9f', s: '#e9f1f8', cats: ['كواليس', 'شهادة عميل'], types: ['ثقة', 'impact'] },
+    { k: 'season', n: 'مناسبات وتفاعل', one: 'مناسبة/تفاعل', c: '#a0547c', s: '#f9ecf2', cats: ['مناسبة/موسم', 'تفاعل مع الجمهور'], types: [] },
+    { k: 'other', n: 'غير مصنّف', one: 'غير مصنّف', c: '#8a9793', s: '#f2f5f4', cats: [], types: [] }
+  ];
+  function colorMeta(k) {
+    for (var i = 0; i < COLORS.length; i++) if (COLORS[i].k === k) return COLORS[i];
+    return COLORS[COLORS.length - 1];
+  }
+  function colorRule(c) {
+    var cat = c.category || '', ts = c.types || [];
+    var i, j;
+    for (i = 0; i < COLORS.length; i++) if (COLORS[i].cats && COLORS[i].cats.indexOf(cat) > -1) return COLORS[i].k;
+    for (j = 0; j < COLORS.length; j++) {
+      if (!COLORS[j].types || !COLORS[j].types.length) continue;
+      for (i = 0; i < ts.length; i++) if (COLORS[j].types.indexOf(ts[i]) > -1) return COLORS[j].k;
+    }
+    return 'other';
+  }
+  function colorOf(c) { return colors[c.id] || colorRule(c); }
+  function mixLine(chosen) {
+    var counts = {};
+    chosen.forEach(function (c) { var k = colorOf(c); counts[k] = (counts[k] || 0) + 1; });
+    var parts = [];
+    COLORS.forEach(function (x) {
+      if (!counts[x.k]) return;
+      parts.push(arNum(counts[x.k]) + ' ' + (counts[x.k] === 1 ? x.one : x.n));
+    });
+    return parts.length ? ('الأسبوع ده: ' + parts.join(' · ')) : '';
+  }
+  function colorDots(c) {
+    var cur = colorOf(c);
+    return '<div class="cc-row"><span class="cc-lbl">لون الكارت</span>' +
+      COLORS.map(function (x) {
+        return '<button type="button" class="ccdot' + (cur === x.k ? ' on' : '') + '" data-cc="' + esc(x.k) + '" data-id="' + esc(c.id) +
+          '" style="--d:' + esc(x.c) + '" title="' + esc(x.n) + '" aria-label="لون ' + esc(x.n) + '"></button>';
+      }).join('') + '</div>';
+  }
+
+  function cardParts(c, st) {
     var types = D.types[tab].map(function (t) {
       return '<option value="' + esc(t) + '"' + (st.type === t ? ' selected' : '') + '>' + esc(t) + '</option>';
     }).join('');
@@ -671,6 +898,7 @@
     if (c.isNew) badges += '<span class="bnew">جديدة</span>';
     if (c.needProduct) badges += '<span class="bprod" title="المنتج محتاج تأكيد من كتالوج كروبسا">منتج افتراضي</span>';
     if (c.place && c.place !== 'office') badges += '<span class="bshoot">تصوير بره</span>';
+    if (movedDate(c)) badges += '<span class="bmoved">ميعاد تاني: ' + esc(fmtIso(movedDate(c))) + '</span>';
 
     var plan = '';
     if (c.idea) plan += '<p class="desc"><b>الفكرة:</b> ' + esc(c.idea) + '</p>';
@@ -722,19 +950,53 @@
         (st.laterMonth ? '<div class="field later"><label>الأسبوع</label><select data-id="' + esc(c.id) + '" data-k="laterWeek"><option value="">اختار الأسبوع</option>' + wOpts + '</select></div>' : '') +
         ((st.laterMonth && st.laterWeek) ? '' : '<p class="req">لازم تختار الشهر والأسبوع مع بعض.</p>');
     }
+    return { types: types, forms: forms, meta: meta, badges: badges, plan: plan,
+             seriesBlock: seriesBlock, charBlock: charBlock, laterBlock: laterBlock };
+  }
 
+  // الكارت في الشبكة: خفيف — عنوان + هوك + سطر واحد + التصنيف + زرار المحتوى
+  function cardHtml(c, st) {
+    var p = cardParts(c, st);
+    var hook = String(c.hook || '').replace(/\s+/g, ' ').trim();
+    var one = String(c.idea || c.exec || '').replace(/\s+/g, ' ').trim();
+    if (one.length > 115) one = one.slice(0, 115).replace(/\s+\S*$/, '') + '…';
+    var mini = [c.recFmt || c.fmt, placeLabel(c) || 'المكتب/المخزن'].filter(Boolean).join(' · ');
+    var cm = colorMeta(colorOf(c));
     return '' +
-      '<article class="card' + (st.done ? ' done' : '') + (c.place && c.place !== 'office' ? ' shoot' : '') + (c.dupOf ? ' dupcard' : '') + '" id="c-' + c.num + '">' +
+      '<article class="card compact cc-' + esc(cm.k) + (st.done ? ' done' : '') + (c.place && c.place !== 'office' ? ' shoot' : '') + (c.dupOf ? ' dupcard' : '') + '" id="c-' + c.num + '"' +
+        ' style="--cc:' + esc(cm.c) + ';--ccsoft:' + esc(cm.s) + '">' +
       '<div class="card-head">' +
         '<input class="chk" type="checkbox" data-id="' + esc(c.id) + '"' + (st.done ? ' checked' : '') + ' aria-label="أعمله">' +
         '<p class="ttl">' + esc(c.title) + '</p>' +
         '<span class="mv"><button type="button" data-mv="up" data-id="' + esc(c.id) + '" aria-label="قدّم">▲</button><button type="button" data-mv="down" data-id="' + esc(c.id) + '" aria-label="أخّر">▼</button></span>' +
         '<span class="num">' + c.num + '</span>' +
       '</div>' +
-      '<div class="badges">' + badges + '</div>' +
-      '<div class="rate"><span class="lbl">تقييم ونيس والوكلاء</span><span class="st">' + stars(c.stars) + '</span></div>' +
-      '<div class="meta">' + meta + '</div>' +
+      '<div class="badges">' + p.badges + '</div>' +
+      (hook ? '<p class="hookline">' + esc(hook) + '</p>' : '') +
+      (one ? '<p class="oneline">' + esc(one) + '</p>' : '') +
       (c.dupOf ? '<p class="dupnote">مكرر — شوف رقم <a href="#c-' + c.dupOf + '">' + c.dupOf + '</a></p>' : '') +
+      '<div class="card-foot">' +
+        '<button type="button" class="openfull" data-id="' + esc(c.id) + '">اعرض المحتوى</button>' +
+        '<span class="mini">' + stars(c.stars) + (mini ? ' · ' + esc(mini) : '') + '</span>' +
+      '</div>' +
+      colorDots(c) +
+      '</article>';
+  }
+
+  // المحتوى الكامل — بيتفتح في بانل من زرار «اعرض المحتوى»
+  function cardFullHtml(c, st) {
+    var p = cardParts(c, st);
+    var picked = !!st.done && !isMoved(c);
+    return '<div class="cfull">' +
+      '<div class="cm-actions">' +
+        '<button type="button" class="mbtn ' + (picked ? '' : 'ok') + ' pickbtn" data-id="' + esc(c.id) + '">' +
+          (picked ? 'شيلها من الأسبوع' : 'اختارها للأسبوع ده') + '</button>' +
+        '<span class="cm-state">' + (picked ? 'مختارة' : (isMoved(c) ? 'مجدولة في ' + esc(fmtIso(movedDate(c))) : 'مش مختارة')) +
+          ' · ' + esc(c.date || '') + '</span>' +
+      '</div>' +
+      '<div class="badges">' + p.badges + '</div>' +
+      '<div class="rate"><span class="lbl">تقييم ونيس والوكلاء</span><span class="st">' + stars(c.stars) + '</span></div>' +
+      '<div class="meta">' + p.meta + '</div>' +
       '<p class="ref"><b>' + (c.refKind === 'post' ? 'المصدر (متحقق)' : (c.refKind === 'page' ? 'المصدر (صفحة متحققة)' : 'المصدر/المرجع')) + ':</b> ' + linkify(c.ref || 'الخطة') + '</p>' +
       (c.refImg
         ? '<a class="refimg" href="' + esc(c.refImg) + '" target="_blank" rel="noopener" title="دوس تشوف الصورة كاملة"><img src="' + esc(c.refImg) + '" loading="lazy" alt="صورة المرجع — فكرة ' + c.num + '"><span class="zoom">الصورة كاملة</span></a>'
@@ -748,28 +1010,64 @@
           (c.recAlt ? '<span><b>بديل:</b> ' + esc(c.recAlt) + '</span>' : '') +
         '</div>' : '') + '</div>' : '') +
       (placeLabel(c) ? '<p class="place"><b>مكان التصوير:</b> ' + esc(placeLabel(c)) + (c.officeAlt ? ' — البديل: ' + esc(c.officeAlt) : '') + '</p>' : '') +
-      plan +
+      p.plan +
       '<div class="ctrl">' +
         '<div class="field"><label>الهدف</label><select data-id="' + esc(c.id) + '" data-k="pillar">' +
           '<option value=""' + (pillarOf(c, st) === '' ? ' selected' : '') + '>بدون هدف</option>' +
           PILLARS.map(function (x) { return '<option value="' + esc(x) + '"' + (pillarOf(c, st) === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
         '</select></div>' +
-        '<div class="field"><label>النوع</label><select data-id="' + esc(c.id) + '" data-k="type"><option value="">—</option>' + types + '</select></div>' +
+        '<div class="field"><label>النوع</label><select data-id="' + esc(c.id) + '" data-k="type"><option value="">—</option>' + p.types + '</select></div>' +
         '<div class="field"><label>التوقيت</label><div class="time" data-id="' + esc(c.id) + '">' +
           '<button type="button" data-t="same" class="' + (st.time === 'same' ? 'on' : '') + '">نفس الأسبوع</button>' +
           '<button type="button" data-t="later" class="' + (st.time === 'later' ? 'on' : '') + '">بعدين</button>' +
         '</div></div>' +
-        '<div class="field"><label>الشكل</label><select data-id="' + esc(c.id) + '" data-k="form"><option value="">—</option>' + forms + '</select></div>' +
-        seriesBlock +
-        laterBlock +
-        charBlock +
+        '<div class="field"><label>الشكل</label><select data-id="' + esc(c.id) + '" data-k="form"><option value="">—</option>' + p.forms + '</select></div>' +
+        p.seriesBlock +
+        p.laterBlock +
+        p.charBlock +
         '<div class="field note"><label>ملاحظتك</label><textarea data-id="' + esc(c.id) + '" data-k="note" rows="2" placeholder="اكتب ملاحظتك هنا">' + esc(st.note) + '</textarea></div>' +
       '</div>' +
-      '</article>';
+      '</div>';
   }
 
-  function wire() {
-    document.querySelectorAll('.copybtn').forEach(function (b) {
+  function togglePick(c, on) {
+    var k = weekKey(c.month || '', c.week || '');
+    var real = !!c.iso && c.week && c.week !== 'من غير ميعاد';
+    if (on && real) {
+      var n = weekChosen(c.month || '', c.week || '').length;
+      if (n >= MAXW + 1) { askReschedule(c); return; }
+      if (n === MAXW) { askOverride(c); return; }
+    }
+    if (!on) { setOver(k, c.id, false); unmove(k, c.id); }
+    applyDone(c, on);
+  }
+
+  function openCard(c) {
+    var back = document.getElementById('cmodal');
+    if (!back) return;
+    var body = document.getElementById('cm-body');
+    document.getElementById('cm-ttl').textContent = '#' + c.num + ' — ' + c.title;
+    function build() {
+      body.innerHTML = cardFullHtml(c, get(c.id));
+      wireCardControls(body, build);
+      var pick = body.querySelector('.pickbtn');
+      if (pick) pick.addEventListener('click', function () {
+        togglePick(c, !(get(c.id).done && !isMoved(c)));
+        setTimeout(build, 30);
+      });
+    }
+    build();
+    back.hidden = false;
+    body.scrollTop = 0;
+    var close = document.getElementById('cm-close');
+    close.onclick = function () { back.hidden = true; };
+    back.onclick = function (e) { if (e.target === back) back.hidden = true; };
+  }
+
+  // أدوات جوه كارت المحتوى (النوع/الشكل/الشخصيات/الملاحظة...)
+  function wireCardControls(root, redo) {
+    redo = redo || render;
+    root.querySelectorAll('.copybtn').forEach(function (b) {
       b.addEventListener('click', function () {
         var id = b.getAttribute('data-copy');
         var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
@@ -783,105 +1081,38 @@
           try { document.execCommand('copy'); done(); } catch (e) { toast('مش قادر ينسخ — اختار النص بإيدك'); }
           ta.remove();
         }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(txt).then(done, fallback);
-        } else fallback();
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback);
+        else fallback();
       });
     });
-    document.querySelectorAll('.chk').forEach(function (el) {
-      el.addEventListener('change', function () {
-        var id = el.getAttribute('data-id');
-        var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
-        if (el.checked && c && c.iso) {
-          var already = weekChosen(c.month || '', c.week || '');
-          if (already.length >= MAXW) {
-            el.checked = false;
-            toast('الأسبوع بياخد ' + MAXW + ' بوستات بس — إنت اخترت ' + (already.length + 1) +
-              '. الزيادة: #' + c.num + ' «' + c.title + '» — شيل واحدة من الـ' + MAXW + ' الأول.');
-            return;
-          }
-        }
-        get(id).done = el.checked;
-        save();
-        if (filter !== 'all') { render(); return; }
-        var card = el.closest('.card');
-        if (card) card.classList.toggle('done', el.checked);
-        updateCounts();
-        if (c) refreshReview(c.month || '', c.week || '');
-        if (c) {
-          var o = counts().w[(c.month || '') + '|' + (c.week || 'من غير ميعاد')] || { all: 0, done: 0 };
-          toast(postsLine(o.done, c.week || 'من غير ميعاد'));
-        }
-      });
-    });
-    document.querySelectorAll('select[data-k]').forEach(function (el) {
+    root.querySelectorAll('select[data-k]').forEach(function (el) {
       el.addEventListener('change', function () {
         var st = get(el.getAttribute('data-id'));
         var k = el.getAttribute('data-k');
         st[k] = el.value;
         if (k === 'laterMonth') st.laterWeek = '';
         save();
-        if (k === 'form' || k === 'laterMonth' || k === 'pillar') render();
+        if (k === 'form' || k === 'laterMonth' || k === 'pillar') redo();
       });
     });
-    document.querySelectorAll('.mv button').forEach(function (b) {
+    root.querySelectorAll('.time button').forEach(function (b) {
       b.addEventListener('click', function () {
-        moveCard(b.getAttribute('data-id'), b.getAttribute('data-mv') === 'up' ? -1 : 1);
+        var wrap = b.parentNode, id = wrap.getAttribute('data-id');
+        var st = get(id);
+        st.time = st.time === b.getAttribute('data-t') ? '' : b.getAttribute('data-t');
+        if (st.time !== 'later') { st.laterMonth = ''; st.laterWeek = ''; }
+        save();
+        redo();
       });
     });
-    document.querySelectorAll('.ordreset').forEach(function (b) {
-      b.addEventListener('click', function () {
-        delete order[b.getAttribute('data-k')];
-        saveOrder();
-        render();
-        toast('رجّعنا ترتيب الخطة للأسبوع ده.');
-      });
-    });
-    document.querySelectorAll('.lockbtn').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var key = b.getAttribute('data-lk');
-        var parts = key.split('|');
-        var cards = (D.cards[tab] || []).filter(function (c) { return (c.month || '') === parts[1] && (c.week || '') === parts[2]; });
-        var picked = cards.filter(function (c) { return get(c.id).done; });
-        if (!picked.length) { toast('مفيش أفكار مختارة في الأسبوع ده — علّم على اللي عايزه الأول.'); return; }
-        if (picked.length > MAXW) {
-          toast('الأسبوع بياخد ' + MAXW + ' بوستات بس — عندك ' + picked.length + '. شيل ' + (picked.length - MAXW) + ' الأول.');
-          return;
-        }
-        locks[key] = { at: new Date().toISOString(), items: picked.map(function (c) { return { id: c.id, num: c.num, title: c.title }; }) };
-        saveLocks();
-        var seq = weekSeq(), n = 0, next = null;
-        seq.forEach(function (w, i) {
-          if (w.key === parts[1] + '|' + parts[2]) { n = w.n; next = seq[i + 1] || null; }
-        });
-        var savedDays = days[key] || {};
-        var missingDays = picked.filter(function (c) { return !savedDays[c.id]; }).length;
-        render();
-        var msg = 'قفلت الأسبوع ' + n + ' — ' + ideaCount(picked.length) + '. ';
-        msg += (next && next.week !== 'من غير ميعاد')
-          ? ('إنت دلوقتي في الأسبوع ' + next.n + ' — ' + next.week + '.')
-          : 'ده آخر أسبوع في الخطة.';
-        if (missingDays) msg += ' وفيه ' + missingDays + ' بوست من غير يوم — حطهم في مراجعة الأسبوع.';
-        toast(msg);
-      });
-    });
-    document.querySelectorAll('.unlockbtn').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var key = b.getAttribute('data-lk');
-        delete locks[key];
-        saveLocks();
-        render();
-        toast('اتفتح الأسبوع تاني.');
-      });
-    });
-    document.querySelectorAll('.addchars').forEach(function (b) {
+    root.querySelectorAll('.addchars').forEach(function (b) {
       b.addEventListener('click', function () {
         var box = b.parentNode.querySelector('.chips');
         if (box) box.classList.remove('hidden');
         b.style.display = 'none';
       });
     });
-    document.querySelectorAll('.cchipchar').forEach(function (b) {
+    root.querySelectorAll('.cchipchar').forEach(function (b) {
       b.addEventListener('click', function () {
         var id = b.getAttribute('data-id'), name = b.getAttribute('data-c');
         var st = get(id);
@@ -894,7 +1125,7 @@
         b.classList.toggle('on', cur.indexOf(name) > -1);
       });
     });
-    document.querySelectorAll('.schip').forEach(function (b) {
+    root.querySelectorAll('.schip').forEach(function (b) {
       b.addEventListener('click', function () {
         var id = b.getAttribute('data-id'), val = b.getAttribute('data-s');
         var st = get(id);
@@ -905,14 +1136,14 @@
         });
       });
     });
-    document.querySelectorAll('.newbtn').forEach(function (b) {
+    root.querySelectorAll('.newbtn').forEach(function (b) {
       b.addEventListener('click', function () {
         var w = b.closest('.field').querySelector('.newser');
         w.classList.toggle('open');
         if (w.classList.contains('open')) { var i = w.querySelector('input'); if (i) i.focus(); }
       });
     });
-    document.querySelectorAll('.addser').forEach(function (b) {
+    root.querySelectorAll('.addser').forEach(function (b) {
       b.addEventListener('click', function () {
         var id = b.getAttribute('data-id');
         var inp = b.parentNode.querySelector('input');
@@ -923,10 +1154,10 @@
         var st = get(id);
         st.series = name;
         save();
-        render();
+        redo();
       });
     });
-    document.querySelectorAll('.serinput').forEach(function (inp) {
+    root.querySelectorAll('.serinput').forEach(function (inp) {
       inp.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -935,27 +1166,143 @@
         }
       });
     });
-    document.querySelectorAll('.time button').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var wrap = b.parentNode, id = wrap.getAttribute('data-id');
-        var st = get(id);
-        st.time = st.time === b.getAttribute('data-t') ? '' : b.getAttribute('data-t');
-        if (st.time !== 'later') { st.laterMonth = ''; st.laterWeek = ''; }
-        save(); render();
-      });
-    });
-    document.querySelectorAll('textarea[data-k]').forEach(function (el) {
+    root.querySelectorAll('textarea[data-k]').forEach(function (el) {
       el.addEventListener('input', function () {
         get(el.getAttribute('data-id')).note = el.value;
         save();
       });
     });
-    wireReview(document);
-    document.querySelectorAll('.dlweek').forEach(function (b) {
+  }
+
+  function wire() {
+    var root = document.getElementById('main') || document;
+    root.querySelectorAll('.ccdot').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-id'), k = b.getAttribute('data-cc');
+        var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+        if (!c) return;
+        colors[id] = k;
+        saveColors();
+        var cm = colorMeta(k);
+        var card = document.getElementById('c-' + c.num);
+        if (card) {
+          card.style.setProperty('--cc', cm.c);
+          card.style.setProperty('--ccsoft', cm.s);
+          COLORS.forEach(function (x) { card.classList.remove('cc-' + x.k); });
+          card.classList.add('cc-' + k);
+          card.querySelectorAll('.ccdot').forEach(function (d) {
+            d.classList.toggle('on', d.getAttribute('data-cc') === k);
+          });
+        }
+        refreshReview(c.month || '', c.week || '');
+        toast('لون الكارت بقى: ' + cm.n);
+      });
+    });
+    root.querySelectorAll('.openfull').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var c = (D.cards[tab] || []).filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
+        if (c) openCard(c);
+      });
+    });
+    root.querySelectorAll('.chk').forEach(function (el) {
+      el.addEventListener('change', function () {
+        var id = el.getAttribute('data-id');
+        var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+        if (!c) { get(id).done = el.checked; save(); return; }
+        var want = el.checked;
+        el.checked = !want;
+        togglePick(c, want);
+      });
+    });
+    root.querySelectorAll('.mv button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        moveCard(b.getAttribute('data-id'), b.getAttribute('data-mv') === 'up' ? -1 : 1);
+      });
+    });
+    root.querySelectorAll('.ordreset').forEach(function (b) {
+      b.addEventListener('click', function () {
+        delete order[b.getAttribute('data-k')];
+        saveOrder();
+        render();
+        toast('رجّعنا ترتيب الخطة للأسبوع ده.');
+      });
+    });
+    root.querySelectorAll('.lockbtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var key = b.getAttribute('data-lk');
+        var parts = key.split('|');
+        var cards = (D.cards[tab] || []).filter(function (c) { return (c.month || '') === parts[1] && (c.week || '') === parts[2]; });
+        var mvNow = moved[key] || {};
+        var picked = cards.filter(function (c) { return get(c.id).done && !mvNow[c.id]; });
+        if (!picked.length) { toast('مفيش أفكار مختارة في الأسبوع ده — علّم على اللي عايزه الأول.'); return; }
+        var over = overs[key] || {};
+        var nOver = picked.filter(function (c) { return over[c.id]; }).length;
+        if (picked.length - MAXW > nOver) {
+          toast('الأسبوع بياخد ' + MAXW + ' بوستات بس — عندك ' + picked.length + '. شيل ' + (picked.length - MAXW - nOver) + ' الأول.');
+          return;
+        }
+        var movedItems = Object.keys(moved[key] || {}).map(function (id) {
+          var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+          return c ? { id: c.id, num: c.num, title: c.title, movedTo: moved[key][id] } : null;
+        }).filter(Boolean);
+        locks[key] = {
+          at: new Date().toISOString(),
+          items: picked.map(function (c) { return { id: c.id, num: c.num, title: c.title }; }),
+          moved: movedItems
+        };
+        saveLocks();
+        var seq = weekSeq(), n = 0, next = null;
+        seq.forEach(function (w, i) {
+          if (w.key === key) { n = w.n; next = seq[i + 1] || null; }
+        });
+        var savedDays = days[key] || {};
+        var missingDays = picked.filter(function (c) { return !savedDays[c.id]; }).length;
+        render();
+        var msg = 'قفلت الأسبوع ' + n + ' — ' + ideaCount(picked.length) + (nOver ? ' (فيهم ' + nOver + ' على مسؤوليتك)' : '') + '. ';
+        msg += (next && next.week !== 'من غير ميعاد')
+          ? ('إنت دلوقتي في الأسبوع ' + next.n + ' — ' + next.week + '.')
+          : 'ده آخر أسبوع في الخطة.';
+        if (missingDays) msg += ' وفيه ' + missingDays + ' بوست من غير يوم — حطهم في مراجعة الأسبوع.';
+        toast(msg);
+      });
+    });
+    root.querySelectorAll('.unlockbtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var key = b.getAttribute('data-lk');
+        delete locks[key];
+        saveLocks();
+        render();
+        toast('اتفتح الأسبوع تاني.');
+      });
+    });
+    root.querySelectorAll('.dlweek').forEach(function (b) {
       b.addEventListener('click', function () {
         exportWeekPdf(b.getAttribute('data-m'), b.getAttribute('data-w'));
       });
     });
+    root.querySelectorAll('.navbtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!b.disabled && b.getAttribute('data-nav')) gotoWeek(b.getAttribute('data-nav'));
+      });
+    });
+    root.querySelectorAll('.navhere').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.getAttribute('data-nav')) gotoWeek(b.getAttribute('data-nav'));
+      });
+    });
+    root.querySelectorAll('.unmove').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-id');
+        var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+        if (!c) return;
+        unmove(weekKey(c.month || '', c.week || ''), id);
+        get(id).done = false;
+        save();
+        render();
+        toast('رجعت للأسبوع تاني — اختارها من جديد لو عايزها.');
+      });
+    });
+    wireReview(root);
   }
 
   function pdfItems(list) {
@@ -963,7 +1310,7 @@
       var st = get(c.id);
       var when = st.time === 'same' ? 'نفس الأسبوع' : (st.time === 'later' ? ('بعدين — ' + (st.laterMonth || '؟') + ' — ' + (st.laterWeek || '؟')) : '');
       return {
-        num: c.num, title: c.title, month: c.month, week: c.week, date: c.date, iso: c.iso || '', day: dayOf(c),
+        num: c.num, title: c.title, month: c.month, week: c.week, date: c.date, iso: c.iso || '', day: dayOf(c), movedTo: movedDate(c) || '',
         stars: c.stars || 0, idea: c.idea || '', exec: c.exec || '', hook: c.hook || '',
         type: st.type || c.types.join(' / '),
         category: c.category || '',
@@ -1091,7 +1438,19 @@
       return x - y || a.num - b.num;
     });
     var label = { fb: 'فيسبوك', li: 'لينكدإن', ig: 'إنستجرام' }[tab] || '';
-    buildPdf(pdfItems(items), { label: label, weekOnly: week });
+    var list = pdfItems(items);
+    var mv = moved[weekKey(month, week)] || {};
+    Object.keys(mv).forEach(function (id) {
+      var c = (D.cards[tab] || []).filter(function (x) { return x.id === id; })[0];
+      if (!c) return;
+      var it = pdfItems([c])[0];
+      it.week = 'مجدولة في ميعاد تاني';
+      it.iso = '9999-12-31';
+      it.date = fmtIso(mv[id]);
+      it.day = fmtIso(mv[id]);
+      list.push(it);
+    });
+    buildPdf(list, { label: label, weekOnly: week });
   }
 
   function buildPdf(sel, opts) {
@@ -1186,9 +1545,21 @@
   var fp = document.getElementById('f-place');
   if (fp) fp.addEventListener('change', function () { placeFilter = fp.value; render(); });
   var fm = document.getElementById('f-month');
-  if (fm) fm.addEventListener('change', function () { monthFilter = fm.value; weekFilter = ''; render(); });
+  if (fm) fm.addEventListener('change', function () {
+    monthFilter = fm.value; weekFilter = '';
+    var seq = weekSeq();
+    var w = seq.filter(function (x) { return !monthFilter || x.month === monthFilter; })[0];
+    if (w) { views[tab] = w.key; saveViews(); }
+    render();
+  });
   var fw = document.getElementById('f-week');
-  if (fw) fw.addEventListener('change', function () { weekFilter = fw.value; render(); });
+  if (fw) fw.addEventListener('change', function () {
+    weekFilter = fw.value;
+    var seq = weekSeq();
+    var w = seq.filter(function (x) { return x.week === weekFilter; })[0];
+    if (w) { views[tab] = w.key; saveViews(); monthFilter = w.month; }
+    render();
+  });
   var db = document.querySelector('#filter button[data-d]');
   if (db) db.addEventListener('click', function () {
     showDup = !showDup;
